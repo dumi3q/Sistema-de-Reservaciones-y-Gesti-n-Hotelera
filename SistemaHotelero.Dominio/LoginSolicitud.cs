@@ -17,3 +17,7 @@ public sealed class LoginSolicitud
     public string Contrasena { get; set; } = string.Empty;
 
 }
+
+
+
+

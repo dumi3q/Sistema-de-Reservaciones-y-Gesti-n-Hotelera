@@ -1,40 +1,120 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+
 using Microsoft.EntityFrameworkCore;
+
+using Microsoft.IdentityModel.Tokens;
+
 using SistemaHotelero.AccesoDatos.Contexto;
+
 using SistemaHotelero.AccesoDatos.Implementaciones;
+
+using SistemaHotelero.API.Controllers.Servicios;
+
 using SistemaHotelero.API.Extensiones;
+
 using SistemaHotelero.Dominio.DTO;
+
 using SistemaHotelero.Dominio.InterfazAD;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+
 builder.Services.AddOpenApi();
+
 builder.Services.AddEndpointsApiExplorer();
+
 builder.Services.AddSwaggerGen();
 
-// Base de datos y acceso a datos (compartido por todos los módulos)
+// Base de datos y acceso a datos compartido por los módulos.
+
 builder.Services.AddDbContext<HotelContext>(options =>
+
     options.UseSqlServer(
+
         builder.Configuration.GetConnectionString("HotelDB")));
 
 builder.Services.AddScoped<IUnidadTrabajoEF, UnidadTrabajoEF>();
 
-// Busca todos los Profile del ensamblado de Dominio (MapeoHospedajeProfile y los demás)
-builder.Services.AddAutoMapper(cfg => { }, typeof(MapeoHospedajeProfile).Assembly);
+// Registra los perfiles de AutoMapper del ensamblado de Dominio.
 
-// Módulos de cada compañero
-builder.Services.AgregarModulosHospedaje();   // compañero 2: clientes, habitaciones y hospedaje
+builder.Services.AddAutoMapper(
+
+    cfg => { },
+
+    typeof(MapeoHospedajeProfile).Assembly);
+
+builder.Services.AgregarModulosHospedaje();
+
+builder.Services.AddScoped<AuthServicio>();
+
+// Configuración para validar los tokens del inicio de sesión.
+
+var jwtSettings = builder.Configuration.GetRequiredSection("Jwt");
+
+var jwtKeyBase64 = jwtSettings["Key"]
+
+    ?? throw new InvalidOperationException("Falta configurar Jwt:Key.");
+
+var jwtIssuer = jwtSettings["Issuer"]
+
+    ?? throw new InvalidOperationException("Falta configurar Jwt:Issuer.");
+
+var jwtAudience = jwtSettings["Audience"]
+
+    ?? throw new InvalidOperationException("Falta configurar Jwt:Audience.");
+
+builder.Services
+
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+
+    .AddJwtBearer(options =>
+
+    {
+
+        options.TokenValidationParameters = new TokenValidationParameters
+
+        {
+
+            ValidateIssuerSigningKey = true,
+
+            IssuerSigningKey = new SymmetricSecurityKey(
+
+                Convert.FromBase64String(jwtKeyBase64)),
+
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+
+            ValidateIssuer = true,
+
+            ValidIssuer = jwtIssuer,
+
+            ValidateAudience = true,
+
+            ValidAudience = jwtAudience,
+
+            ValidateLifetime = true
+
+        };
+
+    });
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
+
 {
+
     app.MapOpenApi();
+
     app.UseSwagger();
+
     app.UseSwaggerUI();
+
 }
 
 app.UseHttpsRedirection();
+
+app.UseAuthentication();
 
 app.UseAuthorization();
 
