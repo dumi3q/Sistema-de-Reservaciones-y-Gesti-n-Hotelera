@@ -10,7 +10,7 @@ namespace SistemaHotelero.API.Controllers;
 [ApiController]
 public class EdificioController : ControllerBase
 {
-    private readonly IEdificioLN _edificioLN;
+   private readonly IEdificioLN _edificioLN;
 
     public EdificioController(IEdificioLN edificioLN)
     {
