@@ -1,0 +1,375 @@
+﻿using System.Data;
+
+using System.Security.Claims;
+
+using Microsoft.AspNetCore.Authorization;
+
+using Microsoft.AspNetCore.Mvc;
+
+using Microsoft.Data.SqlClient;
+
+using Microsoft.EntityFrameworkCore;
+
+using SistemaHotelero.AccesoDatos.Contexto;
+
+using SistemaHotelero.Dominio.Entidades;
+
+namespace SistemaHotelero.API.Controllers;
+
+[ApiController]
+
+[Authorize]
+
+[Route("api/[controller]")]
+
+public class CuentaController : ControllerBase
+
+{
+
+    private const byte EstadoCuentaAbierta = 1;
+
+    private const byte EstadoPagoAplicado = 1;
+
+    private readonly HotelContext _contexto;
+
+    public CuentaController(HotelContext contexto)
+
+    {
+
+        _contexto = contexto;
+
+    }
+
+    [HttpGet("Saldo/{id:int}")]
+
+    public async Task<IActionResult> Saldo(
+
+        int id, CancellationToken cancellationToken)
+
+    {
+
+        if (!TryObtenerUsuarioId(out var usuarioId))
+
+            return Unauthorized();
+
+        var cuenta = await ConsultarSaldo(id, usuarioId, cancellationToken);
+
+        if (cuenta is null)
+
+            return NotFound(new { mensaje = "No se encontró la cuenta." });
+
+        return Ok(new
+
+        {
+
+            CuentaId = cuenta.Id,
+
+            cuenta.TotalCargos,
+
+            cuenta.PagosNetos,
+
+            cuenta.Saldo
+
+        });
+
+    }
+
+    [HttpPost("{id:int}/Pagos")]
+
+    public async Task<IActionResult> RegistrarPago(
+
+        int id,
+
+        [FromBody] RegistrarPagoSolicitud solicitud,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        if (!TryObtenerUsuarioId(out var usuarioId))
+
+            return Unauthorized();
+
+        var esAdministrador = await _contexto.Usuarios.AnyAsync(usuario =>
+
+            usuario.Id == usuarioId && usuario.Activo &&
+
+            usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
+
+            cancellationToken);
+
+        if (!esAdministrador)
+
+            return Forbid();
+
+        if (solicitud.Monto <= 0 || decimal.Round(solicitud.Monto, 2) != solicitud.Monto)
+
+            return BadRequest(new { mensaje = "Ingresá un monto positivo con hasta dos decimales." });
+
+        if (solicitud.ClaveIdempotencia == Guid.Empty)
+
+            return BadRequest(new { mensaje = "Ingresá una clave de idempotencia válida." });
+
+        if (solicitud.MetodoPago is < 1 or > 3)
+
+            return BadRequest(new { mensaje = "El método de pago debe ser 1, 2 o 3." });
+
+        var referencia = solicitud.Referencia?.Trim();
+
+        if (string.IsNullOrEmpty(referencia))
+
+            referencia = null;
+
+        if (solicitud.MetodoPago != 1 && referencia is null)
+
+            return BadRequest(new { mensaje = "Este método requiere una referencia." });
+
+        var maximoReferencia = _contexto.Model.FindEntityType(typeof(Pago))
+
+            ?.FindProperty(nameof(Pago.Referencia))?.GetMaxLength();
+
+        if (maximoReferencia is int maximo && referencia?.Length > maximo)
+
+            return BadRequest(new { mensaje = $"La referencia admite hasta {maximo} caracteres." });
+
+        if (solicitud.UltimosCuatro is { } digitos &&
+
+            (solicitud.MetodoPago != 2 || digitos.Length != 4 ||
+
+                digitos.Any(digito => digito is < '0' or > '9')))
+
+        {
+
+            return BadRequest(new { mensaje = "Los últimos cuatro dígitos solo aplican al método 2." });
+
+        }
+
+        var pago = new Pago
+
+        {
+
+            CuentaId = id,
+
+            UsuarioId = usuarioId,
+
+            Monto = solicitud.Monto,
+
+            MetodoPago = solicitud.MetodoPago,
+
+            Referencia = referencia,
+
+            UltimosCuatro = solicitud.UltimosCuatro,
+
+            ClaveIdempotencia = solicitud.ClaveIdempotencia,
+
+            Estado = EstadoPagoAplicado,
+
+            FechaPagoUtc = DateTime.UtcNow
+
+        };
+
+        try
+
+        {
+
+            await using var transaccion = await _contexto.Database
+
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var existente = await BuscarPago(pago.ClaveIdempotencia, cancellationToken);
+
+            if (existente is not null)
+
+                return ResponderPagoExistente(existente, pago);
+
+            var cuenta = await ConsultarSaldo(id, usuarioId, cancellationToken);
+
+            if (cuenta is null)
+
+                return NotFound(new { mensaje = "No se encontró la cuenta." });
+
+            if (!cuenta.Abierta)
+
+                return Conflict(new { mensaje = "La cuenta está cerrada." });
+
+            if (pago.Monto > cuenta.Saldo)
+
+                return BadRequest(new { mensaje = "El monto supera el saldo pendiente." });
+
+            _contexto.Pagos.Add(pago);
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+
+            await transaccion.CommitAsync(cancellationToken);
+
+            return StatusCode(201, DatosPago(pago));
+
+        }
+
+        catch (DbUpdateException error) when (
+
+            error.InnerException is SqlException { Number: 2601 or 2627 })
+
+        {
+
+            var existente = await BuscarPago(pago.ClaveIdempotencia, cancellationToken);
+
+            if (existente is null)
+
+                throw;
+
+            return ResponderPagoExistente(existente, pago);
+
+        }
+
+        catch (Exception error) when (
+
+            error is SqlException { Number: 1205 } ||
+
+            error is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+
+        {
+
+            return Conflict(new { mensaje = "Volvé a intentar con la misma clave de idempotencia." });
+
+        }
+
+    }
+
+    private bool TryObtenerUsuarioId(out int usuarioId)
+
+    {
+
+        var idDelToken = User.FindFirstValue(ClaimTypes.NameIdentifier)
+
+            ?? User.FindFirstValue("sub");
+
+        return int.TryParse(idDelToken, out usuarioId);
+
+    }
+
+    private Task<SaldoCuenta?> ConsultarSaldo(
+
+        int id, int usuarioId, CancellationToken cancellationToken)
+
+    {
+
+        return _contexto.Cuentas
+
+            .AsNoTracking()
+
+            .Where(cuenta => cuenta.Id == id && _contexto.Usuarios.Any(usuario =>
+
+                usuario.Id == usuarioId && usuario.Activo &&
+
+                (usuario.PersonaId == cuenta.Cliente.PersonaId ||
+
+                    usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"))))
+
+            .Select(cuenta => new SaldoCuenta(
+
+                cuenta.Id,
+
+                cuenta.Estado == EstadoCuentaAbierta && cuenta.FechaCierreUtc == null,
+
+                cuenta.CargosCuenta.Sum(cargo => (decimal?)cargo.Total) ?? 0m,
+
+                cuenta.Pagos.Where(pago => pago.Estado == EstadoPagoAplicado)
+
+                    .Sum(pago => (decimal?)pago.Monto) ?? 0m,
+
+                _contexto.ReversosPagos
+
+                    .Where(reverso => reverso.Pago.CuentaId == cuenta.Id &&
+
+                        reverso.Pago.Estado == EstadoPagoAplicado)
+
+                    .Sum(reverso => (decimal?)reverso.Monto) ?? 0m))
+
+            .SingleOrDefaultAsync(cancellationToken);
+
+    }
+
+    private Task<Pago?> BuscarPago(Guid clave, CancellationToken cancellationToken)
+
+    {
+
+        return _contexto.Pagos.AsNoTracking()
+
+            .SingleOrDefaultAsync(pago => pago.ClaveIdempotencia == clave, cancellationToken);
+
+    }
+
+    private IActionResult ResponderPagoExistente(Pago existente, Pago solicitado)
+
+    {
+
+        if (existente.CuentaId != solicitado.CuentaId ||
+
+            existente.UsuarioId != solicitado.UsuarioId ||
+
+            existente.Monto != solicitado.Monto ||
+
+            existente.MetodoPago != solicitado.MetodoPago ||
+
+            existente.Referencia != solicitado.Referencia ||
+
+            existente.UltimosCuatro != solicitado.UltimosCuatro)
+
+        {
+
+            return Conflict(new { mensaje = "La clave ya se usó con otros datos de pago." });
+
+        }
+
+        return Ok(DatosPago(existente));
+
+    }
+
+    private static object DatosPago(Pago pago) => new
+
+    {
+
+        PagoId = pago.Id,
+
+        pago.CuentaId,
+
+        pago.Monto,
+
+        pago.MetodoPago,
+
+        pago.Estado,
+
+        pago.ClaveIdempotencia
+
+    };
+
+    private sealed record SaldoCuenta(
+
+        int Id, bool Abierta, decimal TotalCargos, decimal TotalPagos, decimal TotalReversos)
+
+    {
+
+        public decimal PagosNetos => TotalPagos - TotalReversos;
+
+        public decimal Saldo => TotalCargos - PagosNetos;
+
+    }
+
+    public sealed class RegistrarPagoSolicitud
+
+    {
+
+        public decimal Monto { get; init; }
+
+        public byte MetodoPago { get; init; }
+
+        public string? Referencia { get; init; }
+
+        public string? UltimosCuatro { get; init; }
+
+        public Guid ClaveIdempotencia { get; init; }
+
+    }
+
+}

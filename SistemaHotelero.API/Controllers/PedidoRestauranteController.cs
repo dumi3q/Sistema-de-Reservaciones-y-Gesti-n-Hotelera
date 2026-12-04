@@ -41,6 +41,239 @@ public class PedidoRestauranteController : ControllerBase
         _contexto = contexto;
 
     }
+    [HttpGet("Consultar/{id:int}")]
+
+    public async Task<IActionResult> Consultar(
+
+    int id,
+
+    CancellationToken cancellationToken)
+
+    {
+
+        var idDelToken = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+
+            ?? User.FindFirst("sub")?.Value;
+
+        if (!int.TryParse(idDelToken, out var usuarioId) || usuarioId <= 0)
+
+            return Unauthorized(new { mensaje = "El token no identifica a un usuario." });
+
+        var esAdministrador = await _contexto.Set<Usuario>().AnyAsync(
+
+            usuario => usuario.Id == usuarioId &&
+
+                usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
+
+            cancellationToken);
+
+        if (!esAdministrador)
+
+            return Forbid();
+
+        var pedido = await _contexto.PedidosRestaurantes
+
+            .AsNoTracking()
+
+            .Where(pedido => pedido.Id == id)
+
+            .Select(pedido => new
+
+            {
+
+                pedido.Id,
+
+                pedido.EstadoPedido,
+
+                pedido.FechaPedidoUtc,
+
+                pedido.Total,
+
+                Detalles = pedido.DetallePedidos
+
+                    .OrderBy(detalle => detalle.Id)
+
+                    .Select(detalle => new
+
+                    {
+
+                        detalle.PlatilloId,
+
+                        Platillo = detalle.Platillo.Nombre,
+
+                        detalle.Cantidad,
+
+                        detalle.PrecioUnitario,
+
+                        detalle.Total
+
+                    })
+
+                    .ToList()
+
+            })
+
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (pedido is null)
+
+            return NotFound(new { mensaje = "El pedido no existe." });
+
+        return Ok(pedido);
+
+    }
+    [HttpPatch("CambiarEstado/{id:int}")]
+
+    public async Task<IActionResult> CambiarEstado(
+
+    int id,
+
+    [FromQuery] byte estado,
+
+    CancellationToken cancellationToken)
+
+    {
+
+        var idDelToken = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+
+            ?? User.FindFirst("sub")?.Value;
+
+        if (!int.TryParse(idDelToken, out var usuarioId) || usuarioId <= 0)
+
+            return Unauthorized(new { mensaje = "El token no identifica a un usuario." });
+
+        var pedido = await _contexto.PedidosRestaurantes
+
+            .Include(pedido => pedido.Cuenta)
+
+            .SingleOrDefaultAsync(pedido => pedido.Id == id, cancellationToken);
+
+        if (pedido is null)
+
+            return NotFound(new { mensaje = "El pedido no existe." });
+
+        var estadoAnterior = pedido.EstadoPedido;
+
+        if (estadoAnterior == estado)
+
+            return Ok(new { pedido.Id, pedido.EstadoPedido, pedido.Total });
+
+        var transicionValida = (estadoAnterior, estado) switch
+
+        {
+
+            (1, 2) or (2, 3) or (3, 4) => true,
+
+            (4, 5) or (4, 6) or (5, 6) => true,
+
+            _ => false
+
+        };
+
+        if (!transicionValida)
+
+            return BadRequest(new { mensaje = "El pedido no puede pasar a ese estado." });
+
+        const byte estadoEntregado = 6;
+
+        const byte tipoCargoPedido = 2;
+
+        var fechaUtc = DateTime.UtcNow;
+
+        if (estado == estadoEntregado)
+
+        {
+
+            if (pedido.Cuenta.FechaCierreUtc is not null)
+
+                return Conflict(new { mensaje = "La cuenta del pedido está cerrada." });
+
+            var yaTieneCargo = await _contexto.CargosCuenta.AnyAsync(
+
+                cargo => cargo.PedidoId == id && cargo.Tipo == tipoCargoPedido,
+
+                cancellationToken);
+
+            if (!yaTieneCargo)
+
+            {
+
+                _contexto.CargosCuenta.Add(new CargosCuentum
+
+                {
+
+                    CuentaId = pedido.CuentaId,
+
+                    PedidoId = pedido.Id,
+
+                    EstadiaId = pedido.EstadiaId,
+
+                    Tipo = tipoCargoPedido,
+
+                    Concepto = $"Pedido de restaurante #{pedido.Id}",
+
+                    Cantidad = 1m,
+
+                    PrecioUnitario = pedido.Subtotal + pedido.Recargos,
+
+                    Descuento = pedido.Descuento,
+
+                    Impuestos = pedido.Impuestos,
+
+                    Total = pedido.Total,
+
+                    UsuarioId = usuarioId,
+
+                    FechaUtc = fechaUtc
+
+                });
+
+            }
+
+        }
+
+        pedido.EstadoPedido = estado;
+
+        _contexto.HistorialPedidos.Add(new HistorialPedido
+
+        {
+
+            PedidoId = pedido.Id,
+
+            UsuarioId = usuarioId,
+
+            EstadoAnterior = estadoAnterior,
+
+            EstadoNuevo = estado,
+
+            FechaUtc = fechaUtc
+
+        });
+
+        try
+
+        {
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+
+        }
+
+        catch (DbUpdateConcurrencyException)
+
+        {
+
+            return Conflict(new { mensaje = "El pedido cambió. Volvé a consultar su estado." });
+
+        }
+
+        return Ok(new { pedido.Id, pedido.EstadoPedido, pedido.Total });
+
+    }
+
+
+
+
+
 
     [HttpPost("Crear")]
 
