@@ -44,7 +44,9 @@ public class CuentaController : ControllerBase
 
     public async Task<IActionResult> Saldo(
 
-        int id, CancellationToken cancellationToken)
+        int id,
+
+        CancellationToken cancellationToken)
 
     {
 
@@ -90,15 +92,7 @@ public class CuentaController : ControllerBase
 
             return Unauthorized();
 
-        var esAdministrador = await _contexto.Usuarios.AnyAsync(usuario =>
-
-            usuario.Id == usuarioId && usuario.Activo &&
-
-            usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
-
-            cancellationToken);
-
-        if (!esAdministrador)
+        if (!await EsAdministrador(usuarioId, cancellationToken))
 
             return Forbid();
 
@@ -236,6 +230,168 @@ public class CuentaController : ControllerBase
 
     }
 
+    [HttpPost("{id:int}/Pagos/{pagoId:int}/Reversos")]
+
+    [ProducesResponseType(201)]
+
+    public async Task<IActionResult> RegistrarReverso(
+
+        int id,
+
+        int pagoId,
+
+        [FromBody] RegistrarReversoSolicitud solicitud,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        if (!TryObtenerUsuarioId(out var usuarioId))
+
+            return Unauthorized();
+
+        if (!await EsAdministrador(usuarioId, cancellationToken))
+
+            return Forbid();
+
+        if (solicitud.Monto <= 0 || decimal.Round(solicitud.Monto, 2) != solicitud.Monto)
+
+            return BadRequest(new { mensaje = "Ingresá un monto positivo con hasta dos decimales." });
+
+        var motivo = solicitud.Motivo?.Trim();
+
+        if (string.IsNullOrEmpty(motivo) || motivo.Length > 300)
+
+            return BadRequest(new { mensaje = "Ingresá un motivo de 1 a 300 caracteres." });
+
+        try
+
+        {
+
+            await using var transaccion = await _contexto.Database
+
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var pago = await (
+
+                from pagoCuenta in _contexto.Pagos.AsNoTracking()
+
+                join cuenta in _contexto.Cuentas.AsNoTracking()
+
+                    on pagoCuenta.CuentaId equals cuenta.Id
+
+                where pagoCuenta.Id == pagoId && cuenta.Id == id
+
+                select new
+
+                {
+
+                    pagoCuenta.Estado,
+
+                    pagoCuenta.Monto,
+
+                    CuentaAbierta = cuenta.Estado == EstadoCuentaAbierta &&
+
+                        cuenta.FechaCierreUtc == null,
+
+                    TotalReversado = pagoCuenta.ReversosPagos
+
+                        .Sum(reverso => (decimal?)reverso.Monto) ?? 0m
+
+                })
+
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (pago is null)
+
+                return NotFound(new { mensaje = "No se encontró ese pago en la cuenta." });
+
+            if (!pago.CuentaAbierta)
+
+                return Conflict(new { mensaje = "La cuenta está cerrada." });
+
+            if (pago.Estado != EstadoPagoAplicado)
+
+                return Conflict(new { mensaje = "Solo se pueden reversar pagos aplicados." });
+
+            var disponible = pago.Monto - pago.TotalReversado;
+
+            if (solicitud.Monto > disponible)
+
+            {
+
+                return BadRequest(new
+
+                {
+
+                    mensaje = "El monto supera lo que queda disponible para reversar.",
+
+                    disponible
+
+                });
+
+            }
+
+            var reverso = new ReversosPago
+
+            {
+
+                PagoId = pagoId,
+
+                UsuarioId = usuarioId,
+
+                Monto = solicitud.Monto,
+
+                Motivo = motivo,
+
+                FechaUtc = DateTime.UtcNow
+
+            };
+
+            _contexto.ReversosPagos.Add(reverso);
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+
+            await transaccion.CommitAsync(cancellationToken);
+
+            return StatusCode(201, new
+
+            {
+
+                CuentaId = id,
+
+                reverso.PagoId,
+
+                reverso.Monto,
+
+                reverso.Motivo,
+
+                DisponibleParaReversar = disponible - reverso.Monto
+
+            });
+
+        }
+
+        catch (Exception error) when (
+
+            error is SqlException { Number: 1205 } ||
+
+            error is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+
+        {
+
+            return Conflict(new
+
+            {
+
+                mensaje = "Hubo otro movimiento simultáneo. Consultá el saldo antes de volver a intentar."
+
+            });
+
+        }
+
+    }
+
     private bool TryObtenerUsuarioId(out int usuarioId)
 
     {
@@ -248,9 +404,31 @@ public class CuentaController : ControllerBase
 
     }
 
+    private Task<bool> EsAdministrador(
+
+        int usuarioId,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        return _contexto.Usuarios.AnyAsync(usuario =>
+
+            usuario.Id == usuarioId && usuario.Activo &&
+
+            usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
+
+            cancellationToken);
+
+    }
+
     private Task<SaldoCuenta?> ConsultarSaldo(
 
-        int id, int usuarioId, CancellationToken cancellationToken)
+        int id,
+
+        int usuarioId,
+
+        CancellationToken cancellationToken)
 
     {
 
@@ -346,7 +524,15 @@ public class CuentaController : ControllerBase
 
     private sealed record SaldoCuenta(
 
-        int Id, bool Abierta, decimal TotalCargos, decimal TotalPagos, decimal TotalReversos)
+        int Id,
+
+        bool Abierta,
+
+        decimal TotalCargos,
+
+        decimal TotalPagos,
+
+        decimal TotalReversos)
 
     {
 
@@ -369,6 +555,16 @@ public class CuentaController : ControllerBase
         public string? UltimosCuatro { get; init; }
 
         public Guid ClaveIdempotencia { get; init; }
+
+    }
+
+    public sealed class RegistrarReversoSolicitud
+
+    {
+
+        public decimal Monto { get; init; }
+
+        public string? Motivo { get; init; }
 
     }
 
