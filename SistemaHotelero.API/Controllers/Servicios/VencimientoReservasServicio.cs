@@ -1,4 +1,4 @@
-using SistemaHotelero.Dominio.InterfazLN;
+ using SistemaHotelero.Dominio.InterfazLN;
 
 namespace SistemaHotelero.API.Servicios;
 
