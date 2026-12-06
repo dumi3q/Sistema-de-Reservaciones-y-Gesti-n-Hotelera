@@ -73,7 +73,7 @@ builder.Services.AddAutoMapper(
 builder.Services.AgregarModulosHospedaje();
 
 builder.Services.AddScoped<AuthServicio>();
-
+builder.Services.AddHostedService<NotificacionesCorreoServicio>();
 // Configuración para validar los tokens del inicio de sesión.
 
 var jwtSettings = builder.Configuration.GetRequiredSection("Jwt");

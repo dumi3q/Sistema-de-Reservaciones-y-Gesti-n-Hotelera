@@ -1,18 +1,34 @@
-﻿using System.Globalization;
+﻿using System.ComponentModel.DataAnnotations;
+
+using System.Data;
+
+using System.Globalization;
 
 using System.IdentityModel.Tokens.Jwt;
 
 using System.Security.Claims;
 
+using System.Security.Cryptography;
+
+using System.Text;
+
+using Microsoft.AspNetCore.Authorization;
+
 using Microsoft.AspNetCore.Mvc;
 
-using Microsoft.Extensions.Configuration;
+using Microsoft.Data.SqlClient;
+
+using Microsoft.EntityFrameworkCore;
 
 using Microsoft.IdentityModel.Tokens;
+
+using SistemaHotelero.AccesoDatos.Contexto;
 
 using SistemaHotelero.API.Controllers.Servicios;
 
 using SistemaHotelero.Dominio;
+
+using SistemaHotelero.Dominio.Entidades;
 
 namespace SistemaHotelero.API.Controllers;
 
@@ -20,15 +36,27 @@ namespace SistemaHotelero.API.Controllers;
 
 [Route("api/[controller]")]
 
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+
 public class AuthController : ControllerBase
 
 {
+
+    private const int DiasSesion = 7;
 
     private readonly AuthServicio _authServicio;
 
     private readonly IConfiguration _configuracion;
 
-    public AuthController(AuthServicio authServicio, IConfiguration configuracion)
+    private readonly HotelContext _contexto;
+
+    public AuthController(
+
+        AuthServicio authServicio,
+
+        IConfiguration configuracion,
+
+        HotelContext contexto)
 
     {
 
@@ -36,8 +64,11 @@ public class AuthController : ControllerBase
 
         _configuracion = configuracion;
 
+        _contexto = contexto;
+
     }
-    [Microsoft.AspNetCore.Authorization.Authorize]
+
+    [Authorize]
 
     [HttpGet("perfil")]
 
@@ -48,9 +79,14 @@ public class AuthController : ControllerBase
         return Ok(new { nombreUsuario = User.Identity?.Name });
 
     }
+
     [HttpPost("login")]
 
-    public async Task<IActionResult> Login([FromBody] LoginSolicitud solicitud)
+    public async Task<IActionResult> Login(
+
+        [FromBody] LoginSolicitud solicitud,
+
+        CancellationToken cancellationToken)
 
     {
 
@@ -62,11 +98,261 @@ public class AuthController : ControllerBase
 
         if (usuario is null)
 
-        {
-
             return Unauthorized(new { mensaje = "Usuario o contraseña incorrectos" });
 
+        var ahora = DateTimeOffset.UtcNow;
+
+        var expiraSesion = ahora.AddDays(DiasSesion).UtcDateTime;
+
+        var (valor, refresh) = CrearRefreshToken(
+
+            usuario.Id, Guid.NewGuid(), ahora.UtcDateTime, expiraSesion);
+
+        var respuesta = CrearRespuesta(
+
+            usuario, "Inicio de sesión exitoso", valor, ahora, expiraSesion);
+
+        _contexto.RefreshTokens.Add(refresh);
+
+        await _contexto.SaveChangesAsync(cancellationToken);
+
+        return Ok(respuesta);
+
+    }
+
+    [HttpPost("refresh")]
+
+    public async Task<IActionResult> Renovar(
+
+        [FromBody] RefreshSolicitud solicitud,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        try
+
+        {
+
+            await using var transaccion = await _contexto.Database
+
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var hash = CalcularHash(solicitud.RefreshToken);
+
+            var actual = await _contexto.RefreshTokens
+
+                .Include(token => token.Usuario)
+
+                .SingleOrDefaultAsync(token => token.TokenHash == hash, cancellationToken);
+
+            var ahora = DateTimeOffset.FromUnixTimeSeconds(
+
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+            if (actual is null || actual.FechaRevocacionUtc is not null
+
+                || actual.FechaExpiracionUtc <= ahora.UtcDateTime)
+
+                return CredencialInvalida();
+
+            if (actual.FechaUsoUtc is not null)
+
+            {
+
+                await RevocarFamiliaAsync(
+
+                    actual, "Reutilización del token", cancellationToken);
+
+                await transaccion.CommitAsync(cancellationToken);
+
+                return CredencialInvalida();
+
+            }
+
+            if (!actual.Usuario.Activo || actual.Usuario.BloqueadoHastaUtc > ahora.UtcDateTime)
+
+                return CredencialInvalida();
+
+            var (valor, reemplazo) = CrearRefreshToken(
+
+                actual.UsuarioId, actual.FamiliaId, ahora.UtcDateTime, actual.FechaExpiracionUtc);
+
+            var respuesta = CrearRespuesta(
+
+                actual.Usuario, "Sesión renovada", valor, ahora, actual.FechaExpiracionUtc);
+
+            _contexto.RefreshTokens.Add(reemplazo);
+
+            actual.FechaUsoUtc = ahora.UtcDateTime;
+
+            actual.ReemplazadoPor = reemplazo;
+
+            await _contexto.SaveChangesAsync(cancellationToken);
+
+            await transaccion.CommitAsync(cancellationToken);
+
+            return Ok(respuesta);
+
         }
+
+        catch (Exception error) when (EsInterbloqueo(error))
+
+        {
+
+            return Conflict(new { mensaje = "Hubo otra operación de sesión simultánea." });
+
+        }
+
+    }
+
+    [HttpPost("logout")]
+
+    public async Task<IActionResult> CerrarSesion(
+
+        [FromBody] RefreshSolicitud solicitud,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        try
+
+        {
+
+            await using var transaccion = await _contexto.Database
+
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var hash = CalcularHash(solicitud.RefreshToken);
+
+            var actual = await _contexto.RefreshTokens
+
+                .AsNoTracking()
+
+                .SingleOrDefaultAsync(token => token.TokenHash == hash, cancellationToken);
+
+            if (actual is not null)
+
+                await RevocarFamiliaAsync(actual, "Cierre de sesión", cancellationToken);
+
+            await transaccion.CommitAsync(cancellationToken);
+
+            return NoContent();
+
+        }
+
+        catch (Exception error) when (EsInterbloqueo(error))
+
+        {
+
+            return Conflict(new { mensaje = "Hubo otra operación de sesión simultánea." });
+
+        }
+
+    }
+
+    private Task<int> RevocarFamiliaAsync(
+
+        RefreshToken actual,
+
+        string motivo,
+
+        CancellationToken cancellationToken)
+
+    {
+
+        var ahora = DateTime.UtcNow;
+
+        return _contexto.RefreshTokens
+
+            .Where(token => token.UsuarioId == actual.UsuarioId
+
+                && token.FamiliaId == actual.FamiliaId
+
+                && token.FechaRevocacionUtc == null)
+
+            .ExecuteUpdateAsync(cambios => cambios
+
+                .SetProperty(token => token.FechaRevocacionUtc, ahora)
+
+                .SetProperty(token => token.MotivoRevocacion, motivo),
+
+                cancellationToken);
+
+    }
+
+    private IActionResult CredencialInvalida()
+
+    {
+
+        return Unauthorized(new { mensaje = "La sesión venció o ya no es válida." });
+
+    }
+
+    private static bool EsInterbloqueo(Exception error)
+
+    {
+
+        return error is SqlException { Number: 1205 }
+
+            || error is DbUpdateException { InnerException: SqlException { Number: 1205 } };
+
+    }
+
+    private static (string Valor, RefreshToken Registro) CrearRefreshToken(
+
+        int usuarioId,
+
+        Guid familiaId,
+
+        DateTime ahora,
+
+        DateTime expira)
+
+    {
+
+        var valor = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+        return (valor, new RefreshToken
+
+        {
+
+            UsuarioId = usuarioId,
+
+            FamiliaId = familiaId,
+
+            TokenHash = CalcularHash(valor),
+
+            FechaCreacionUtc = ahora,
+
+            FechaExpiracionUtc = expira
+
+        });
+
+    }
+
+    private static string CalcularHash(string valor)
+
+    {
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(valor)));
+
+    }
+
+    private object CrearRespuesta(
+
+        Usuario usuario,
+
+        string mensaje,
+
+        string refreshToken,
+
+        DateTimeOffset ahora,
+
+        DateTime expiraSesion)
+
+    {
 
         var jwt = _configuracion.GetRequiredSection("Jwt");
 
@@ -82,9 +368,13 @@ public class AuthController : ControllerBase
 
             ?? throw new InvalidOperationException("Falta configurar Jwt:Audience.");
 
-        var ahora = DateTimeOffset.UtcNow;
-
         var expira = ahora.AddMinutes(jwt.GetValue<int>("ExpirationMinutes", 60));
+
+        var expiraRefresh = new DateTimeOffset(expiraSesion, TimeSpan.Zero);
+
+        if (expira > expiraRefresh)
+
+            expira = expiraRefresh;
 
         var claims = new[]
 
@@ -124,11 +414,11 @@ public class AuthController : ControllerBase
 
             signingCredentials: firma);
 
-        return Ok(new
+        return new
 
         {
 
-            mensaje = "Inicio de sesión exitoso",
+            mensaje,
 
             id = usuario.Id,
 
@@ -138,9 +428,25 @@ public class AuthController : ControllerBase
 
             token = new JwtSecurityTokenHandler().WriteToken(jwtToken),
 
-            expiraUtc = expira
+            expiraUtc = expira,
 
-        });
+            refreshToken,
+
+            refreshExpiraUtc = expiraRefresh
+
+        };
+
+    }
+
+    public sealed class RefreshSolicitud
+
+    {
+
+        [Required]
+
+        [StringLength(64, MinimumLength = 64)]
+
+        public string RefreshToken { get; set; } = string.Empty;
 
     }
 

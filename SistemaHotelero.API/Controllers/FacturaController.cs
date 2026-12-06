@@ -14,6 +14,8 @@ using SistemaHotelero.AccesoDatos.Contexto;
 
 using SistemaHotelero.Dominio.Entidades;
 
+using SistemaHotelero.Dominio.Enumeraciones;
+
 namespace SistemaHotelero.API.Controllers;
 
 [ApiController]
@@ -25,7 +27,7 @@ namespace SistemaHotelero.API.Controllers;
 public class FacturaController : ControllerBase
 
 {
-     
+
     private const byte EstadoPagoAplicado = 1;
 
     private const byte EstadoFacturaEmitida = 1;
@@ -64,13 +66,13 @@ public class FacturaController : ControllerBase
 
             return Unauthorized();
 
-        var esAdministrador = await _contexto.Usuarios.AnyAsync(usuario =>
+        var esAdministrador = await _contexto.Usuarios.AnyAsync(
 
-            usuario.Id == usuarioId &&
+            usuario => usuario.Id == usuarioId
 
-            usuario.Activo &&
+                && usuario.Activo
 
-            usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
+                && usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
 
             cancellationToken);
 
@@ -92,9 +94,9 @@ public class FacturaController : ControllerBase
 
                 .Include(factura => factura.DetalleFacturas)
 
-                .Where(factura => factura.CuentaId == cuentaId &&
+                .Where(factura => factura.CuentaId == cuentaId
 
-                    factura.Estado == EstadoFacturaEmitida)
+                    && factura.Estado == EstadoFacturaEmitida)
 
                 .OrderBy(factura => factura.Id)
 
@@ -106,7 +108,7 @@ public class FacturaController : ControllerBase
 
             var cuenta = await _contexto.Cuentas
 
-                .AsNoTracking()
+                .Include(cuenta => cuenta.Reservacion)
 
                 .Include(cuenta => cuenta.Cliente)
 
@@ -128,17 +130,17 @@ public class FacturaController : ControllerBase
 
             var totalPagos = await _contexto.Pagos
 
-                .Where(pago => pago.CuentaId == cuentaId &&
+                .Where(pago => pago.CuentaId == cuentaId
 
-                    pago.Estado == EstadoPagoAplicado)
+                    && pago.Estado == EstadoPagoAplicado)
 
                 .SumAsync(pago => (decimal?)pago.Monto, cancellationToken) ?? 0m;
 
             var totalReversos = await _contexto.ReversosPagos
 
-                .Where(reverso => reverso.Pago.CuentaId == cuentaId &&
+                .Where(reverso => reverso.Pago.CuentaId == cuentaId
 
-                    reverso.Pago.Estado == EstadoPagoAplicado)
+                    && reverso.Pago.Estado == EstadoPagoAplicado)
 
                 .SumAsync(reverso => (decimal?)reverso.Monto, cancellationToken) ?? 0m;
 
@@ -160,9 +162,29 @@ public class FacturaController : ControllerBase
 
             }
 
-            if (cuenta.FechaCierreUtc is null)
+            if (cuenta.FechaCierreUtc is null &&
 
-                return Conflict(new { mensaje = "La cuenta debe estar cerrada para emitir la factura." });
+                (cuenta.Estado != (byte)EstadoCuenta.Abierta ||
+
+                 cuenta.Tipo != (byte)TipoCuenta.Hospedaje ||
+
+                 cuenta.Reservacion?.Estado != (byte)EstadoReservacion.Finalizada))
+
+            {
+
+                return Conflict(new
+
+                {
+
+                    mensaje = cuenta.Tipo == (byte)TipoCuenta.Hospedaje
+
+                        ? "Complete el check-out antes de emitir la factura."
+
+                        : "La cuenta debe estar cerrada para emitir la factura."
+
+                });
+
+            }
 
             var persona = cuenta.Cliente.Persona;
 
@@ -172,11 +194,11 @@ public class FacturaController : ControllerBase
 
             var correo = persona.EmailContacto?.Trim();
 
-            if (string.IsNullOrWhiteSpace(nombre) ||
+            if (string.IsNullOrWhiteSpace(nombre)
 
-                string.IsNullOrWhiteSpace(documento) ||
+                || string.IsNullOrWhiteSpace(documento)
 
-                string.IsNullOrWhiteSpace(correo))
+                || string.IsNullOrWhiteSpace(correo))
 
             {
 
@@ -254,6 +276,16 @@ public class FacturaController : ControllerBase
 
             };
 
+            if (cuenta.FechaCierreUtc is null)
+
+            {
+
+                cuenta.Estado = (byte)EstadoCuenta.Cerrada;
+
+                cuenta.FechaCierreUtc = factura.FechaEmisionUtc;
+
+            }
+
             _contexto.Facturas.Add(factura);
 
             await _contexto.SaveChangesAsync(cancellationToken);
@@ -272,7 +304,13 @@ public class FacturaController : ControllerBase
 
         {
 
-            return Conflict(new { mensaje = "Hubo otro movimiento simultáneo. Volvé a intentar." });
+            return Conflict(new
+
+            {
+
+                mensaje = "Hubo otro movimiento simultáneo. Volvé a intentar."
+
+            });
 
         }
 
@@ -308,26 +346,33 @@ public class FacturaController : ControllerBase
 
         factura.Estado,
 
-        Detalles = factura.DetalleFacturas.OrderBy(detalle => detalle.Id).Select(detalle => new
+        Detalles = factura.DetalleFacturas
 
-        {
+            .OrderBy(detalle => detalle.Id)
 
-            detalle.CargoCuentaId,
+            .Select(detalle => new
 
-            detalle.Descripcion,
+            {
 
-            detalle.Cantidad,
+                detalle.CargoCuentaId,
 
-            detalle.PrecioUnitario,
+                detalle.Descripcion,
 
-            detalle.Descuento,
+                detalle.Cantidad,
 
-            detalle.Impuestos,
+                detalle.PrecioUnitario,
 
-            detalle.Total
+                detalle.Descuento,
 
-        }).ToList()
+                detalle.Impuestos,
+
+                detalle.Total
+
+            })
+
+            .ToList()
 
     };
 
 }
+ 

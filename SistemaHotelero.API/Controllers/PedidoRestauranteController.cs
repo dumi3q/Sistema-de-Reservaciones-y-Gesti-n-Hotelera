@@ -20,6 +20,8 @@ using SistemaHotelero.AccesoDatos.Contexto;
 
 using SistemaHotelero.Dominio.Entidades;
 
+using SistemaHotelero.Dominio.Enumeraciones;
+
 namespace SistemaHotelero.API.Controllers;
 
 [ApiController]
@@ -41,13 +43,14 @@ public class PedidoRestauranteController : ControllerBase
         _contexto = contexto;
 
     }
+
     [HttpGet("Consultar/{id:int}")]
 
     public async Task<IActionResult> Consultar(
 
-    int id,
+        int id,
 
-    CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
 
     {
 
@@ -122,15 +125,16 @@ public class PedidoRestauranteController : ControllerBase
         return Ok(pedido);
 
     }
+
     [HttpPatch("CambiarEstado/{id:int}")]
 
     public async Task<IActionResult> CambiarEstado(
 
-    int id,
+        int id,
 
-    [FromQuery] byte estado,
+        [FromQuery] byte estado,
 
-    CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
 
     {
 
@@ -270,11 +274,6 @@ public class PedidoRestauranteController : ControllerBase
 
     }
 
-
-
-
-
-
     [HttpPost("Crear")]
 
     public async Task<IActionResult> Crear(
@@ -297,13 +296,13 @@ public class PedidoRestauranteController : ControllerBase
 
             return BadRequest(new { mensaje = "La modalidad 2 requiere una reservación de mesa." });
 
-        var cuentaValida = await _contexto.Cuentas.AnyAsync(cuenta =>
+        var cuentaValida = await _contexto.Cuentas.AnyAsync(
 
-            cuenta.Id == solicitud.CuentaId &&
+            cuenta => cuenta.Id == solicitud.CuentaId
 
-            cuenta.ClienteId == solicitud.ClienteId &&
+                && cuenta.ClienteId == solicitud.ClienteId
 
-            cuenta.FechaCierreUtc == null,
+                && cuenta.FechaCierreUtc == null,
 
             cancellationToken);
 
@@ -315,15 +314,31 @@ public class PedidoRestauranteController : ControllerBase
 
             !await _contexto.Set<Estadia>().AnyAsync(estadia =>
 
-                estadia.Id == estadiaId &&
+                estadia.Id == estadiaId
 
-                estadia.ReservacionHabitacion.Reservacion.ClienteId == solicitud.ClienteId,
+                && estadia.Estado == (byte)EstadoEstadia.Activa
+
+                && estadia.CheckOutRealUtc == null
+
+                && estadia.ReservacionHabitacion.Reservacion.ClienteId == solicitud.ClienteId
+
+                && (solicitud.Modalidad != 1
+
+                    || (estadia.ReservacionHabitacion.Reservacion.Cuenta != null
+
+                        && estadia.ReservacionHabitacion.Reservacion.Cuenta.Id == solicitud.CuentaId)),
 
                 cancellationToken))
 
         {
 
-            return BadRequest(new { mensaje = "La estadía indicada no pertenece al cliente." });
+            return BadRequest(new
+
+            {
+
+                mensaje = "La estadía debe estar activa y corresponder al cliente y a la cuenta de hospedaje."
+
+            });
 
         }
 
@@ -331,9 +346,9 @@ public class PedidoRestauranteController : ControllerBase
 
             !await _contexto.Set<ReservacionesMesa>().AnyAsync(reservacion =>
 
-                reservacion.Id == reservacionMesaId &&
+                reservacion.Id == reservacionMesaId
 
-                reservacion.ClienteId == solicitud.ClienteId,
+                && reservacion.ClienteId == solicitud.ClienteId,
 
                 cancellationToken))
 
@@ -353,11 +368,15 @@ public class PedidoRestauranteController : ControllerBase
 
         var precios = await _contexto.Platillos
 
-            .Where(platillo => platilloIds.Contains(platillo.Id) &&
+            .Where(platillo => platilloIds.Contains(platillo.Id)
 
-                platillo.Activo && platillo.Disponible && platillo.Precio > 0)
+                && platillo.Activo && platillo.Disponible && platillo.Precio > 0)
 
-            .ToDictionaryAsync(platillo => platillo.Id, platillo => platillo.Precio,
+            .ToDictionaryAsync(
+
+                platillo => platillo.Id,
+
+                platillo => platillo.Precio,
 
                 cancellationToken);
 
