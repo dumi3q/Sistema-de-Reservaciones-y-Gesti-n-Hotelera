@@ -11,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using SistemaHotelero.AccesoDatos.Contexto;
+using SistemaHotelero.API.Controllers.Servicios;
 
 using SistemaHotelero.Dominio.Entidades;
 
@@ -27,7 +28,7 @@ namespace SistemaHotelero.API.Controllers;
 public class FacturaController : ControllerBase
 
 {
-
+     
     private const byte EstadoPagoAplicado = 1;
 
     private const byte EstadoFacturaEmitida = 1;
@@ -40,6 +41,28 @@ public class FacturaController : ControllerBase
 
         _contexto = contexto;
 
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> Consultar(int id, CancellationToken cancellationToken)
+    {
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (usuarioId is null)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId.Value, cancellationToken);
+        if (actor is null)
+            return Forbid();
+
+        var factura = await _contexto.Facturas.AsNoTracking()
+            .Include(item => item.DetalleFacturas)
+            .SingleOrDefaultAsync(item => item.Id == id
+                && (actor.EsAdministrador || item.Cuenta.Cliente.PersonaId == actor.PersonaId),
+                cancellationToken);
+
+        return factura is null
+            ? NotFound(new { mensaje = "No se encontró la factura." })
+            : Ok(DatosFactura(factura));
     }
 
     [HttpPost("Cuenta/{cuentaId:int}/Emitir")]
@@ -66,13 +89,13 @@ public class FacturaController : ControllerBase
 
             return Unauthorized();
 
-        var esAdministrador = await _contexto.Usuarios.AnyAsync(
+        var esAdministrador = await _contexto.Usuarios.AnyAsync(usuario =>
 
-            usuario => usuario.Id == usuarioId
+            usuario.Id == usuarioId &&
 
-                && usuario.Activo
+            usuario.Activo &&
 
-                && usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
+            usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
 
             cancellationToken);
 
@@ -94,9 +117,9 @@ public class FacturaController : ControllerBase
 
                 .Include(factura => factura.DetalleFacturas)
 
-                .Where(factura => factura.CuentaId == cuentaId
+                .Where(factura => factura.CuentaId == cuentaId &&
 
-                    && factura.Estado == EstadoFacturaEmitida)
+                    factura.Estado == EstadoFacturaEmitida)
 
                 .OrderBy(factura => factura.Id)
 
@@ -130,17 +153,17 @@ public class FacturaController : ControllerBase
 
             var totalPagos = await _contexto.Pagos
 
-                .Where(pago => pago.CuentaId == cuentaId
+                .Where(pago => pago.CuentaId == cuentaId &&
 
-                    && pago.Estado == EstadoPagoAplicado)
+                    pago.Estado == EstadoPagoAplicado)
 
                 .SumAsync(pago => (decimal?)pago.Monto, cancellationToken) ?? 0m;
 
             var totalReversos = await _contexto.ReversosPagos
 
-                .Where(reverso => reverso.Pago.CuentaId == cuentaId
+                .Where(reverso => reverso.Pago.CuentaId == cuentaId &&
 
-                    && reverso.Pago.Estado == EstadoPagoAplicado)
+                    reverso.Pago.Estado == EstadoPagoAplicado)
 
                 .SumAsync(reverso => (decimal?)reverso.Monto, cancellationToken) ?? 0m;
 
@@ -162,28 +185,20 @@ public class FacturaController : ControllerBase
 
             }
 
-            if (cuenta.FechaCierreUtc is null &&
-
-                (cuenta.Estado != (byte)EstadoCuenta.Abierta ||
-
-                 cuenta.Tipo != (byte)TipoCuenta.Hospedaje ||
-
-                 cuenta.Reservacion?.Estado != (byte)EstadoReservacion.Finalizada))
-
+            if (cuenta.FechaCierreUtc is null)
             {
+                if (cuenta.Estado != (byte)EstadoCuenta.Abierta)
+                    return Conflict(new { mensaje = "La cuenta no está abierta." });
 
-                return Conflict(new
+                if (cuenta.Tipo == (byte)TipoCuenta.Hospedaje &&
+                    cuenta.Reservacion?.Estado != (byte)EstadoReservacion.Finalizada)
+                    return Conflict(new { mensaje = "Complete el check-out antes de emitir la factura." });
 
-                {
-
-                    mensaje = cuenta.Tipo == (byte)TipoCuenta.Hospedaje
-
-                        ? "Complete el check-out antes de emitir la factura."
-
-                        : "La cuenta debe estar cerrada para emitir la factura."
-
-                });
-
+                if (cuenta.Tipo == (byte)TipoCuenta.Consumo &&
+                    await _contexto.PedidosRestaurantes.AnyAsync(
+                        pedido => pedido.CuentaId == cuentaId && pedido.EstadoPedido < 6,
+                        cancellationToken))
+                    return Conflict(new { mensaje = "Hay pedidos que todavía están pendientes." });
             }
 
             var persona = cuenta.Cliente.Persona;
@@ -194,11 +209,11 @@ public class FacturaController : ControllerBase
 
             var correo = persona.EmailContacto?.Trim();
 
-            if (string.IsNullOrWhiteSpace(nombre)
+            if (string.IsNullOrWhiteSpace(nombre) ||
 
-                || string.IsNullOrWhiteSpace(documento)
+                string.IsNullOrWhiteSpace(documento) ||
 
-                || string.IsNullOrWhiteSpace(correo))
+                string.IsNullOrWhiteSpace(correo) || correo.Length > 150)
 
             {
 
@@ -277,14 +292,19 @@ public class FacturaController : ControllerBase
             };
 
             if (cuenta.FechaCierreUtc is null)
-
             {
-
                 cuenta.Estado = (byte)EstadoCuenta.Cerrada;
-
                 cuenta.FechaCierreUtc = factura.FechaEmisionUtc;
-
             }
+
+            factura.NotificacionesCorreos.Add(new NotificacionesCorreo
+            {
+                ClienteId = cuenta.ClienteId,
+                Tipo = (byte)TipoNotificacionCorreo.FacturaPagada,
+                Destinatario = correo,
+                Estado = (byte)EstadoCorreo.Pendiente,
+                FechaCreacionUtc = factura.FechaEmisionUtc
+            });
 
             _contexto.Facturas.Add(factura);
 
@@ -304,13 +324,7 @@ public class FacturaController : ControllerBase
 
         {
 
-            return Conflict(new
-
-            {
-
-                mensaje = "Hubo otro movimiento simultáneo. Volvé a intentar."
-
-            });
+            return Conflict(new { mensaje = "Hubo otro movimiento simultáneo. Volvé a intentar." });
 
         }
 
@@ -346,33 +360,26 @@ public class FacturaController : ControllerBase
 
         factura.Estado,
 
-        Detalles = factura.DetalleFacturas
+        Detalles = factura.DetalleFacturas.OrderBy(detalle => detalle.Id).Select(detalle => new
 
-            .OrderBy(detalle => detalle.Id)
+        {
 
-            .Select(detalle => new
+            detalle.CargoCuentaId,
 
-            {
+            detalle.Descripcion,
 
-                detalle.CargoCuentaId,
+            detalle.Cantidad,
 
-                detalle.Descripcion,
+            detalle.PrecioUnitario,
 
-                detalle.Cantidad,
+            detalle.Descuento,
 
-                detalle.PrecioUnitario,
+            detalle.Impuestos,
 
-                detalle.Descuento,
+            detalle.Total
 
-                detalle.Impuestos,
-
-                detalle.Total
-
-            })
-
-            .ToList()
+        }).ToList()
 
     };
 
 }
- 

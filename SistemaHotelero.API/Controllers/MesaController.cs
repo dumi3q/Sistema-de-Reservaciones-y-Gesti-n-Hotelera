@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Data;
 
 using Microsoft.AspNetCore.Authorization;
 
@@ -9,6 +10,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using SistemaHotelero.AccesoDatos.Contexto;
+using SistemaHotelero.API.Controllers.Servicios;
 
 using SistemaHotelero.Dominio.Entidades;
 
@@ -50,8 +52,10 @@ public class MesaController : ControllerBase
 
             {
 
+                mesa.Id,
                 mesa.Numero,
-
+                mesa.Capacidad,
+                mesa.Ubicacion,
                 mesa.Activo
 
             })
@@ -71,6 +75,14 @@ public class MesaController : ControllerBase
         CancellationToken cancellationToken)
 
     {
+
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (usuarioId is null)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId.Value, cancellationToken);
+        if (actor is null || !actor.EsAdministrador)
+            return Forbid();
 
         var mesa = new Mesa
 
@@ -124,9 +136,65 @@ public class MesaController : ControllerBase
 
     }
 
+    [HttpPut("Editar/{id:int}")]
+    public async Task<IActionResult> Editar(
+        int id, EditarMesaSolicitud solicitud, CancellationToken cancellationToken)
+    {
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (usuarioId is null)
+            return Unauthorized();
+
+        try
+        {
+            await using var transaccion = await _contexto.Database
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId.Value, cancellationToken);
+            if (actor is null || !actor.EsAdministrador)
+                return Forbid();
+
+            var mesa = await _contexto.Mesas.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+            if (mesa is null)
+                return NotFound(new { mensaje = "No se encontró la mesa." });
+
+            var ahora = DateTime.UtcNow;
+            var activo = solicitud.Activo ?? mesa.Activo;
+            var hayReservasAfectadas = await _contexto.ReservacionesMesas.AnyAsync(
+                reserva => reserva.MesaId == id && reserva.FechaFinUtc > ahora
+                    && reserva.Estado != 3 && (!activo || reserva.CantidadPersonas > solicitud.Capacidad),
+                cancellationToken);
+
+            if (hayReservasAfectadas)
+                return Conflict(new { mensaje = "El cambio afecta reservaciones vigentes de la mesa." });
+
+            mesa.Numero = solicitud.Numero.Trim();
+            mesa.Capacidad = solicitud.Capacidad;
+            mesa.Ubicacion = solicitud.Ubicacion;
+            mesa.Activo = activo;
+            AuditoriaServicio.RegistrarExito(_contexto, User, "EDITAR", "Mesa", id);
+            await _contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+
+            return NoContent();
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict(new { mensaje = "Ya existe una mesa con ese número." });
+        }
+        catch (Exception error) when (error is SqlException { Number: 1205 }
+            || error is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+        {
+            return Conflict(new { mensaje = "Hubo otra operación simultánea. Volvé a intentar." });
+        }
+    }
+
+    public sealed class EditarMesaSolicitud : CrearMesaSolicitud
+    {
+        public bool? Activo { get; set; }
+    }
 }
 
-public sealed class CrearMesaSolicitud
+public class CrearMesaSolicitud
 
 {
 

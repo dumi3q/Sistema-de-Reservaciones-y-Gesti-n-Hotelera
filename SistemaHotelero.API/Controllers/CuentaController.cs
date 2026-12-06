@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SistemaHotelero.AccesoDatos.Contexto;
+using SistemaHotelero.API.Controllers.Servicios;
 using SistemaHotelero.Dominio.Entidades;
 using SistemaHotelero.Dominio.Enumeraciones;
 using System.Data;
@@ -32,6 +33,136 @@ public class CuentaController : ControllerBase
 
         _contexto = contexto;
 
+    }
+
+    [HttpPost("Consumo/{clienteId:int}")]
+    public async Task<IActionResult> AbrirConsumo(int clienteId, CancellationToken cancellationToken)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        try
+        {
+            await using var transaccion = await _contexto.Database
+                .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, cancellationToken);
+            if (actor is null)
+                return Forbid();
+
+            var clienteValido = await _contexto.Clientes.AnyAsync(cliente =>
+                cliente.Id == clienteId && cliente.Activo
+                    && (actor.EsAdministrador || cliente.PersonaId == actor.PersonaId),
+                cancellationToken);
+
+            if (!clienteValido)
+                return NotFound(new { mensaje = "No se encontró el cliente." });
+
+            var cuenta = await _contexto.Cuentas
+                .Where(item => item.ClienteId == clienteId && item.Tipo == (byte)TipoCuenta.Consumo
+                    && item.Estado == EstadoCuentaAbierta && item.FechaCierreUtc == null)
+                .OrderByDescending(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (cuenta is not null)
+                return Ok(new { cuentaId = cuenta.Id, cuenta.ClienteId, cuenta.Tipo });
+
+            cuenta = new Cuenta
+            {
+                ClienteId = clienteId,
+                Tipo = (byte)TipoCuenta.Consumo,
+                Estado = EstadoCuentaAbierta,
+                FechaAperturaUtc = DateTime.UtcNow
+            };
+
+            _contexto.Cuentas.Add(cuenta);
+            await _contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+
+            return StatusCode(201, new { cuentaId = cuenta.Id, cuenta.ClienteId, cuenta.Tipo });
+        }
+        catch (Exception error) when (
+            error is SqlException { Number: 1205 } ||
+            error is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+        {
+            return Conflict(new { mensaje = "Hubo otra operación simultánea. Volvé a consultar la cuenta." });
+        }
+    }
+
+    [HttpGet("{id:int}/Cargos")]
+    public async Task<IActionResult> ConsultarCargos(int id, CancellationToken cancellationToken)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, cancellationToken);
+        if (actor is null)
+            return Forbid();
+
+        var cuenta = await _contexto.Cuentas.AsNoTracking()
+            .Where(item => item.Id == id && (actor.EsAdministrador || item.Cliente.PersonaId == actor.PersonaId))
+            .Select(item => new
+            {
+                cuentaId = item.Id,
+                item.Estado,
+                Cargos = item.CargosCuenta.OrderBy(cargo => cargo.Id).Select(cargo => new
+                {
+                    cargo.Id,
+                    cargo.Concepto,
+                    cargo.Cantidad,
+                    cargo.PrecioUnitario,
+                    cargo.Descuento,
+                    cargo.Impuestos,
+                    cargo.Total,
+                    cargo.FechaUtc
+                }).ToList()
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return cuenta is null ? NotFound(new { mensaje = "No se encontró la cuenta." }) : Ok(cuenta);
+    }
+
+    [HttpGet("{id:int}/Pagos/{pagoId:int}/Comprobante")]
+    public async Task<IActionResult> ConsultarComprobante(
+        int id, int pagoId, CancellationToken cancellationToken)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, cancellationToken);
+        if (actor is null)
+            return Forbid();
+
+        var pago = await _contexto.Pagos.AsNoTracking()
+            .Where(item => item.Id == pagoId && item.CuentaId == id
+                && (actor.EsAdministrador || item.Cuenta.Cliente.PersonaId == actor.PersonaId))
+            .Select(item => new
+            {
+                pagoId = item.Id,
+                item.CuentaId,
+                item.FechaPagoUtc,
+                item.MetodoPago,
+                item.Monto,
+                item.Estado,
+                TotalReversos = item.ReversosPagos.Sum(reverso => (decimal?)reverso.Monto) ?? 0m
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (pago is null)
+            return NotFound(new { mensaje = "No se encontró el pago." });
+
+        return Ok(new
+        {
+            numero = $"PAGO-{pago.pagoId:D8}",
+            pago.pagoId,
+            pago.CuentaId,
+            pago.FechaPagoUtc,
+            pago.MetodoPago,
+            pago.Monto,
+            pago.Estado,
+            pago.TotalReversos,
+            montoNeto = pago.Estado == EstadoPagoAplicado ? pago.Monto - pago.TotalReversos : 0m
+        });
     }
 
     [HttpGet("Saldo/{id:int}")]

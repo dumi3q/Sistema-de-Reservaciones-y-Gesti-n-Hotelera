@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 using SistemaHotelero.AccesoDatos.Contexto;
+using SistemaHotelero.API.Controllers.Servicios;
 
 using SistemaHotelero.Dominio.Entidades;
 
@@ -40,7 +41,7 @@ public class PlatilloController : ControllerBase
 
             .AsNoTracking()
 
-            .Where(platillo => platillo.Activo)
+            .Where(platillo => platillo.Activo && platillo.Categoria.Activo)
 
             .OrderBy(platillo => platillo.CategoriaId)
 
@@ -83,6 +84,10 @@ public class PlatilloController : ControllerBase
         CancellationToken cancellationToken)
 
     {
+
+        var rechazo = await VerificarAdministradorAsync(cancellationToken);
+        if (rechazo is not null)
+            return rechazo;
 
         var nombre = datos.Nombre?.Trim() ?? string.Empty;
 
@@ -168,6 +173,10 @@ public class PlatilloController : ControllerBase
 
     {
 
+        var rechazo = await VerificarAdministradorAsync(cancellationToken);
+        if (rechazo is not null)
+            return rechazo;
+
         var platillo = await _contexto.Platillos
 
             .FirstOrDefaultAsync(p => p.Id == id && p.Activo, cancellationToken);
@@ -242,6 +251,34 @@ public class PlatilloController : ControllerBase
 
         });
 
+    }
+
+    [HttpPatch("Disponibilidad/{id:int}")]
+    public async Task<IActionResult> CambiarDisponibilidad(
+        int id, [FromQuery] bool disponible, CancellationToken cancellationToken)
+    {
+        var rechazo = await VerificarAdministradorAsync(cancellationToken);
+        if (rechazo is not null)
+            return rechazo;
+
+        var platillo = await _contexto.Platillos
+            .SingleOrDefaultAsync(item => item.Id == id && item.Activo, cancellationToken);
+        if (platillo is null)
+            return NotFound(new { mensaje = "No se encontró el platillo activo." });
+
+        platillo.Disponible = disponible;
+        await _contexto.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    private async Task<IActionResult?> VerificarAdministradorAsync(CancellationToken cancellationToken)
+    {
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (usuarioId is null)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId.Value, cancellationToken);
+        return actor?.EsAdministrador == true ? null : Forbid();
     }
 
     private async Task<IActionResult?> ValidarDatosAsync(

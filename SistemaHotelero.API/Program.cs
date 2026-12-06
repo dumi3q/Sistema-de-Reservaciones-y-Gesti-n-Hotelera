@@ -73,7 +73,9 @@ builder.Services.AddAutoMapper(
 builder.Services.AgregarModulosHospedaje();
 
 builder.Services.AddScoped<AuthServicio>();
+
 builder.Services.AddHostedService<NotificacionesCorreoServicio>();
+
 // Configuración para validar los tokens del inicio de sesión.
 
 var jwtSettings = builder.Configuration.GetRequiredSection("Jwt");
@@ -97,6 +99,47 @@ builder.Services
     .AddJwtBearer(options =>
 
     {
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async contexto =>
+            {
+                var usuarioId = contexto.Principal is null
+                    ? null
+                    : AccesoOperaciones.ObtenerUsuarioId(contexto.Principal);
+
+                if (usuarioId is null)
+                {
+                    contexto.Fail("El token no identifica a un usuario.");
+                    return;
+                }
+
+                var hotel = contexto.HttpContext.RequestServices.GetRequiredService<HotelContext>();
+                var ahora = DateTime.UtcNow;
+                var activo = await hotel.Usuarios.AnyAsync(usuario =>
+                    usuario.Id == usuarioId.Value && usuario.Activo
+                        && (usuario.BloqueadoHastaUtc == null || usuario.BloqueadoHastaUtc <= ahora),
+                    contexto.HttpContext.RequestAborted);
+
+                if (!activo)
+                {
+                    contexto.Fail("La cuenta no está disponible.");
+                    return;
+                }
+
+                var sesion = contexto.Principal?.FindFirst("sesion_id")?.Value;
+                if (sesion is null)
+                    return;
+
+                if (!Guid.TryParse(sesion, out var familiaId)
+                    || !await hotel.RefreshTokens.AnyAsync(refresh =>
+                        refresh.UsuarioId == usuarioId.Value && refresh.FamiliaId == familiaId
+                            && refresh.FechaRevocacionUtc == null && refresh.FechaUsoUtc == null
+                            && refresh.FechaExpiracionUtc > ahora,
+                        contexto.HttpContext.RequestAborted))
+                    contexto.Fail("La sesión ya no está disponible.");
+            }
+        };
 
         options.TokenValidationParameters = new TokenValidationParameters
 
