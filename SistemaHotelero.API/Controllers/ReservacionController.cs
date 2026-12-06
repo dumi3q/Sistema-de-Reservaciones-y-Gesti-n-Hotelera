@@ -64,6 +64,7 @@ public class ReservacionController : ControllerBase
 
     [HttpPost("Confirmar/{id:int}")]
     public async Task<IActionResult> Confirmar(int id)
+        
     {
         var usuarioId = this.ObtenerUsuarioId();
         if (usuarioId == null)

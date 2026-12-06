@@ -1,18 +1,12 @@
-﻿using System.Data;
-
-using System.Security.Claims;
-
-using Microsoft.AspNetCore.Authorization;
-
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using Microsoft.Data.SqlClient;
-
 using Microsoft.EntityFrameworkCore;
-
 using SistemaHotelero.AccesoDatos.Contexto;
-
 using SistemaHotelero.Dominio.Entidades;
+using SistemaHotelero.Dominio.Enumeraciones;
+using System.Data;
+using System.Security.Claims;
 
 namespace SistemaHotelero.API.Controllers;
 
@@ -185,10 +179,48 @@ public class CuentaController : ControllerBase
             if (!cuenta.Abierta)
 
                 return Conflict(new { mensaje = "La cuenta está cerrada." });
-
             if (pago.Monto > cuenta.Saldo)
 
-                return BadRequest(new { mensaje = "El monto supera el saldo pendiente." });
+            {
+
+                var ahoraUtc = DateTime.UtcNow;
+
+                var anticipoRequerido = await _contexto.Reservaciones
+
+                    .AsNoTracking()
+
+                    .Where(reservacion =>
+
+                        reservacion.Cuenta != null &&
+
+                        reservacion.Cuenta.Id == id &&
+
+                        reservacion.Estado == (byte)EstadoReservacion.PendientePago &&
+
+                        reservacion.FechaExpiracionPendienteUtc >= ahoraUtc)
+
+                    .Select(reservacion => (decimal?)reservacion.AnticipoRequerido)
+
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                if (anticipoRequerido is null ||
+
+                    pago.Monto > anticipoRequerido.Value - cuenta.PagosNetos)
+
+                {
+
+                    return BadRequest(new
+
+                    {
+
+                        mensaje = "El monto supera el saldo o el anticipo pendiente."
+
+                    });
+
+                }
+
+            }
+
 
             _contexto.Pagos.Add(pago);
 
