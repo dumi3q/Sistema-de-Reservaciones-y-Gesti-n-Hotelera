@@ -7,6 +7,7 @@
     <Build />
     <Deploy />
   </Project>
+  <Project Path="SistemaHotelero.Pruebas/SistemaHotelero.Pruebas.csproj" />
   <Project Path="SistemaHotelero.Utilitarios/SistemaHotelero.Utilitarios.csproj" />
   <Project Path="SistemaHotelero.Web/SistemaHotelero.Web.esproj">
     <Build />
