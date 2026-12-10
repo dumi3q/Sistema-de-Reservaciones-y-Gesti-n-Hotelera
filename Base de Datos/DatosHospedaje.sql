@@ -109,6 +109,21 @@ JOIN dbo.Amenidades a ON
   OR (t.Nombre = N'Familiar' AND a.Nombre IN (N'Cama king', N'Balcón'))
 WHERE NOT EXISTS (SELECT 1 FROM dbo.HabitacionAmenidades x WHERE x.HabitacionId = h.Id AND x.AmenidadId = a.Id);
 
+/* ---------- Tipos de solicitud de servicio (Area: 1 Limpieza, 2 Mantenimiento, 3 Recepcion) ---------- */
+INSERT INTO dbo.TiposSolicitud (Nombre, Descripcion, Area, TiempoObjetivoMinutos, Activo)
+SELECT v.Nombre, v.Descripcion, v.Area, v.Minutos, 1
+FROM (VALUES
+    (N'Limpieza de habitación', N'Limpieza completa durante la estadía',        CAST(1 AS tinyint), CAST(60 AS smallint)),
+    (N'Toallas y blancos',      N'Toallas, sábanas o almohadas adicionales',    1, 20),
+    (N'Amenidades',             N'Jabón, champú, papel higiénico, agua',        1, 20),
+    (N'Aire acondicionado',     N'No enfría, hace ruido o gotea',               2, 45),
+    (N'Plomería',               N'Fugas, inodoro, ducha o lavamanos',           2, 45),
+    (N'Electricidad',           N'Luces, tomacorrientes o televisor',           2, 45),
+    (N'Cerradura o acceso',     N'La tarjeta o el código no abre la puerta',    3, 15),
+    (N'Otro',                   N'Cualquier otra solicitud',                    3, 30)
+) AS v (Nombre, Descripcion, Area, Minutos)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.TiposSolicitud t WHERE t.Nombre = v.Nombre);
+
 /* ---------- Usuario de prueba (solo desarrollo) ----------
    Lo usa la API mientras no exista el login (Desarrollo:UsuarioPruebaId en appsettings.Development.json).
    PasswordHash es un texto de relleno: NO sirve para iniciar sesión. El compañero 3 crea los usuarios reales. */
