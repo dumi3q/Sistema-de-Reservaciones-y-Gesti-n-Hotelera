@@ -30,6 +30,8 @@ public class MapeoHospedajeProfile : Profile
         CreateMap<TBloqueoHabitacion, BloqueosHabitacion>().ReverseMap();
         CreateMap<HistorialEstadosHabitacion, THistorialEstadoHabitacion>();
 
+        CreateMap<TiposSolicitud, TTipoSolicitud>();
+
         CreateMap<ReglasTarifa, TReglaTarifa>()
             .ForMember(d => d.TipoHabitacionNombre, o => o.MapFrom(s => s.TipoHabitacion != null ? s.TipoHabitacion.Nombre : null));
 
