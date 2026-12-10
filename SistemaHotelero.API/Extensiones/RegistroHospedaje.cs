@@ -24,6 +24,12 @@ public static class RegistroHospedaje
         services.AddScoped<IReservacionLN, ReservacionLN>();
         services.AddScoped<IEstadiaLN, EstadiaLN>();
 
+        // Solicitudes de servicio
+        services.AddScoped<ISolicitudServicioLN, SolicitudServicioLN>();
+
+        // Reportes
+        services.AddScoped<IReporteHospedajeLN, ReporteHospedajeLN>();
+
         // Vence las reservas sin anticipo en segundo plano
         services.AddHostedService<VencimientoReservasServicio>();
 
