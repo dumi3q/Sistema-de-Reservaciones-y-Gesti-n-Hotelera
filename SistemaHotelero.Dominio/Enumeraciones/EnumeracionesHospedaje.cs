@@ -67,3 +67,10 @@ public enum PrioridadSolicitud : byte
     Media = 2,
     Alta = 3
 }
+
+public enum AreaSolicitud : byte
+{
+    Limpieza = 1,
+    Mantenimiento = 2,
+    Recepcion = 3
+}
