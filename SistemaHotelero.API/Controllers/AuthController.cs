@@ -1,3 +1,4 @@
+﻿using Microsoft.AspNetCore.RateLimiting;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Globalization;
@@ -52,6 +53,11 @@ public class AuthController : ControllerBase
             .Select(usuario => new
             {
                 usuario.NombreUsuario,
+                usuario.Email,
+                roles = usuario.Rols.Where(rol => rol.Activo).Select(rol => rol.Nombre)
+                    .OrderBy(nombre => nombre).ToList(),
+                permisos = usuario.Rols.Where(rol => rol.Activo).SelectMany(rol => rol.Permisos)
+                    .Select(permiso => permiso.Codigo).Distinct().OrderBy(codigo => codigo).ToList(),
                 clienteId = usuario.Persona.Cliente != null && usuario.Persona.Cliente.Activo
                     ? (int?)usuario.Persona.Cliente.Id : null,
                 cuentaConsumoId = usuario.Persona.Cliente == null ? null : usuario.Persona.Cliente.Cuenta
@@ -103,30 +109,40 @@ public class AuthController : ControllerBase
         return StatusCode(201, new { usuario.Id, usuario.NombreUsuario });
     }
 
+    [EnableRateLimiting("Credenciales")]
     [HttpPost("login")]
+    [EndpointSummary("Inicia sesión con nombreUsuario o correo en el campo nombreUsuario.")]
     public async Task<IActionResult> Login(
         [FromBody] LoginSolicitud solicitud,
         CancellationToken cancellationToken)
     {
-        var usuario = await _authServicio.ValidarUsuario(
-            solicitud.NombreUsuario,
-            solicitud.Contrasena);
+        try
+        {
+            await using var transaccion = await _contexto.Database
+                .BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+            var usuario = await _authServicio.ValidarUsuario(
+                solicitud.NombreUsuario, solicitud.Contrasena, cancellationToken);
 
-        if (usuario is null)
-            return Unauthorized(new { mensaje = "Usuario o contraseña incorrectos" });
+            if (usuario is null)
+                return Unauthorized(new { mensaje = "Usuario o contraseña incorrectos" });
 
-        var ahora = DateTimeOffset.UtcNow;
-        var expiraSesion = ahora.AddDays(DiasSesion).UtcDateTime;
-        var (valor, refresh) = CrearRefreshToken(
-            usuario.Id, Guid.NewGuid(), ahora.UtcDateTime, expiraSesion);
+            var ahora = DateTimeOffset.UtcNow;
+            var expiraSesion = ahora.AddDays(DiasSesion).UtcDateTime;
+            var (valor, refresh) = CrearRefreshToken(usuario.Id, Guid.NewGuid(),
+                ahora.UtcDateTime, expiraSesion);
 
-        var respuesta = CrearRespuesta(
-            usuario, "Inicio de sesión exitoso", valor, refresh.FamiliaId, ahora, expiraSesion);
+            var respuesta = CrearRespuesta(
+                usuario, "Inicio de sesión exitoso", valor, refresh.FamiliaId, ahora, expiraSesion);
 
-        _contexto.RefreshTokens.Add(refresh);
-        await _contexto.SaveChangesAsync(cancellationToken);
-
-        return Ok(respuesta);
+            _contexto.RefreshTokens.Add(refresh);
+            await _contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return Ok(respuesta);
+        }
+        catch (Exception error) when (EsInterbloqueo(error))
+        {
+            return Conflict(new { mensaje = "Hubo otra operación de sesión simultánea." });
+        }
     }
 
     [HttpPost("refresh")]

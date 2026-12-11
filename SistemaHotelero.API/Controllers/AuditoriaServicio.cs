@@ -24,7 +24,9 @@ internal static class AuditoriaServicio
 
         string entidad,
 
-        int entidadId)
+        int entidadId,
+
+        string? datosNoSensibles = null)
 
     {
 
@@ -55,6 +57,8 @@ internal static class AuditoriaServicio
             EntidadId = entidadId.ToString(CultureInfo.InvariantCulture),
 
             FechaUtc = DateTime.UtcNow,
+
+            DatosNoSensibles = datosNoSensibles,
 
             Resultado = ResultadoExitoso
 

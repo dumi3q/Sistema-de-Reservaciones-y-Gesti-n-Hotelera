@@ -39,6 +39,7 @@ public class PedidoRestauranteController : ControllerBase
 
     private const byte ModalidadHabitacion = 1;
     private const byte EstadoEntregado = 6;
+    private const byte EstadoCancelado = 7;
     private readonly HotelContext _contexto;
 
     public PedidoRestauranteController(HotelContext contexto)
@@ -151,6 +152,54 @@ public class PedidoRestauranteController : ControllerBase
         return Ok(pedido);
 
     }
+    [HttpPatch("Cancelar/{id:int}")]
+    [EndpointSummary("Cancela un pedido pendiente o aceptado y guarda el motivo en su historial.")]
+    public async Task<IActionResult> Cancelar(int id, CancelarPedidoSolicitud solicitud, CancellationToken ct)
+    {
+        if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, ct);
+        if (actor is null)
+            return Forbid();
+
+        var pedido = await _contexto.PedidosRestaurantes
+            .Include(item => item.Cuenta)
+            .SingleOrDefaultAsync(item => item.Id == id && (actor.EsAdministrador
+                || actor.GestionaPedidos || item.Cliente.PersonaId == actor.PersonaId), ct);
+        if (pedido is null)
+            return NotFound();
+
+        if (pedido.EstadoPedido == EstadoCancelado)
+            return NoContent();
+
+        var motivo = solicitud.Motivo.Trim();
+        if (motivo.Length == 0)
+            return BadRequest(new { mensaje = "Indicá el motivo de cancelación." });
+
+        if (pedido.EstadoPedido is not (1 or 2) || pedido.Cuenta.FechaCierreUtc is not null)
+            return Conflict(new { mensaje = "El pedido solo se puede cancelar antes de su preparación." });
+
+        _contexto.HistorialPedidos.Add(new HistorialPedido
+        {
+            PedidoId = id, UsuarioId = usuarioId, EstadoAnterior = pedido.EstadoPedido,
+            EstadoNuevo = EstadoCancelado, FechaUtc = DateTime.UtcNow, Motivo = motivo
+        });
+        pedido.EstadoPedido = EstadoCancelado;
+        AuditoriaServicio.RegistrarExito(_contexto, User, "CANCELAR", "PedidoRestaurante", id);
+        try
+        {
+            await _contexto.SaveChangesAsync(ct);
+            return NoContent();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { mensaje = "El pedido cambió. Volvé a consultar su estado." });
+        }
+    }
+
+    public sealed record CancelarPedidoSolicitud([Required, StringLength(250)] string Motivo);
+
     [HttpPatch("CambiarEstado/{id:int}")]
 
     public async Task<IActionResult> CambiarEstado(

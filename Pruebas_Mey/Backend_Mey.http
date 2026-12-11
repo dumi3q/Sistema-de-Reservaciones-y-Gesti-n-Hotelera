@@ -1,0 +1,116 @@
+# Cambiar URL e identificadores por los de la base de pruebas.
+# Los ejemplos que cambian datos deben ejecutarse sobre registros de prueba.
+@base = https://localhost:7000
+@admin = TOKEN_ADMIN
+@huesped = TOKEN_HUESPED
+@cuenta = 1
+@pago = 1
+@pedido = 1
+@factura = 1
+@reserva = 1
+
+### Login por correo o usuario
+POST {{base}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "nombreUsuario": "huesped@example.com",
+  "contrasena": "CONTRASENA_DE_PRUEBA"
+}
+
+### Sin token, debe dar 401
+GET {{base}}/api/Reporte/Ocupacion
+
+### Huésped sin permiso de reportes, debe dar 403
+GET {{base}}/api/Reporte/Ocupacion
+Authorization: Bearer {{huesped}}
+
+### Perfil con roles y permisos
+GET {{base}}/api/Auth/perfil
+Authorization: Bearer {{huesped}}
+
+### Recuperar acceso. Debe dar 202.
+POST {{base}}/api/Auth/RecuperarContrasena
+Content-Type: application/json
+
+{"email": "huesped@example.com"}
+
+### Restablecer. Debe dar 204 una vez con un código válido.
+POST {{base}}/api/Auth/RestablecerContrasena
+Content-Type: application/json
+
+{
+  "email": "huesped@example.com",
+  "codigo": "CODIGO_RECIBIDO",
+  "nuevaContrasena": "CONTRASENA_NUEVA_DE_PRUEBA"
+}
+
+### Cambiar contraseña y revocar sesiones
+POST {{base}}/api/Auth/CambiarContrasena
+Authorization: Bearer {{huesped}}
+Content-Type: application/json
+
+{
+  "contrasenaActual": "CONTRASENA_NUEVA_DE_PRUEBA",
+  "nuevaContrasena": "OTRA_CONTRASENA_DE_PRUEBA"
+}
+
+### Consultar pagos de la cuenta propia
+GET {{base}}/api/Cuenta/{{cuenta}}/Pagos?pagina=1&tamano=20
+Authorization: Bearer {{huesped}}
+
+### Abonar en efectivo. Repetir exactamente el cuerpo para verificar idempotencia.
+POST {{base}}/api/Cuenta/{{cuenta}}/Pagos
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "monto": 1000,
+  "metodoPago": 1,
+  "claveIdempotencia": "c8a5bed0-c5a6-4c08-aba3-0ac64f5b0d11"
+}
+
+### Reversar un pago de prueba, si la cuenta permite el reverso
+POST {{base}}/api/Cuenta/{{cuenta}}/Pagos/{{pago}}/Reversos
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"monto": 100, "motivo": "Reverso de prueba"}
+
+### Confirmar la reserva cuando el anticipo esté cubierto
+POST {{base}}/api/Reservacion/Confirmar/{{reserva}}
+Authorization: Bearer {{admin}}
+
+### Check-out de una estancia activa con saldo cero
+POST {{base}}/api/Estadia/CheckOut/{{reserva}}
+Authorization: Bearer {{admin}}
+
+### Cancelar un pedido pendiente o aceptado
+PATCH {{base}}/api/PedidoRestaurante/Cancelar/{{pedido}}
+Authorization: Bearer {{huesped}}
+Content-Type: application/json
+
+{"motivo": "Cancelación de prueba"}
+
+### Emitir factura de una cuenta elegible con saldo cero
+POST {{base}}/api/Factura/Cuenta/{{cuenta}}/Emitir
+Authorization: Bearer {{admin}}
+
+### Consultar las facturas de la cuenta
+GET {{base}}/api/Factura/Listar?cuentaId={{cuenta}}
+Authorization: Bearer {{admin}}
+
+### Anular una factura de prueba
+PATCH {{base}}/api/Factura/{{factura}}/Anular
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"motivo": "Anulación de prueba"}
+
+### Confirmar que la factura queda con estado 2
+GET {{base}}/api/Factura/{{factura}}
+Authorization: Bearer {{admin}}
+
+### Consultar la operación en auditoría
+GET {{base}}/api/Auditoria/Listar?entidad=Factura
+Authorization: Bearer {{admin}}

@@ -1,4 +1,6 @@
-﻿using System.Data;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Data;
 
 using System.Security.Claims;
 
@@ -32,6 +34,7 @@ public class FacturaController : ControllerBase
     private const byte EstadoPagoAplicado = 1;
 
     private const byte EstadoFacturaEmitida = 1;
+    private const byte EstadoFacturaAnulada = 2;
 
     private readonly HotelContext _contexto;
 
@@ -42,6 +45,78 @@ public class FacturaController : ControllerBase
         _contexto = contexto;
 
     }
+
+    [HttpGet("Listar")]
+    [EndpointSummary("Lista las facturas del huésped conectado o las que puede consultar administración.")]
+    public async Task<IActionResult> Listar(CancellationToken cancellationToken,
+        [FromQuery] int? cuentaId = null,
+        [FromQuery, Range(1, int.MaxValue / 100)] int pagina = 1,
+        [FromQuery, Range(1, 100)] int tamano = 20)
+    {
+        if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, cancellationToken);
+        if (actor is null)
+            return Forbid();
+
+        var facturas = await _contexto.Facturas.AsNoTracking()
+            .Where(item => (cuentaId == null || item.CuentaId == cuentaId)
+                && (actor.EsAdministrador || item.Cuenta.Cliente.PersonaId == actor.PersonaId))
+            .OrderByDescending(item => item.Id).Skip((pagina - 1) * tamano).Take(tamano)
+            .Select(item => new
+            {
+                facturaId = item.Id, item.CuentaId, item.Numero,
+                item.FechaEmisionUtc, item.Total, item.Estado
+            }).ToListAsync(cancellationToken);
+        return Ok(new { pagina, tamano, facturas });
+    }
+
+    [HttpPatch("{id:int}/Anular")]
+    [EndpointSummary("Anula una factura y conserva el documento, su detalle y el motivo en auditoría.")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(403)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> Anular(int id, AnularFacturaSolicitud solicitud, CancellationToken ct)
+    {
+        if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, ct);
+        if (actor?.EsAdministrador != true)
+            return Forbid();
+
+        var motivo = solicitud.Motivo.Trim();
+        if (motivo.Length == 0)
+            return BadRequest(new { mensaje = "Indicá el motivo de anulación." });
+
+        await using var transaccion = await _contexto.Database.BeginTransactionAsync(ct);
+        var actualizadas = await _contexto.Facturas
+            .Where(factura => factura.Id == id && factura.Estado == EstadoFacturaEmitida)
+            .ExecuteUpdateAsync(cambio => cambio.SetProperty(factura => factura.Estado, EstadoFacturaAnulada), ct);
+
+        if (actualizadas == 0)
+        {
+            return await _contexto.Facturas.AnyAsync(factura => factura.Id == id, ct)
+                ? NoContent() : NotFound();
+        }
+
+        // Los documentos ya enviados conservan su registro. Se detienen los avisos pendientes.
+        await _contexto.NotificacionesCorreos.Where(aviso => aviso.FacturaId == id
+            && aviso.Estado == (byte)EstadoCorreo.Pendiente)
+            .ExecuteUpdateAsync(cambio => cambio
+                .SetProperty(aviso => aviso.Estado, (byte)EstadoCorreo.Fallido)
+                .SetProperty(aviso => aviso.UltimoError, "Factura anulada."), ct);
+
+        AuditoriaServicio.RegistrarExito(_contexto, User, "ANULAR", "Factura", id,
+            JsonSerializer.Serialize(new { motivo }));
+        await _contexto.SaveChangesAsync(ct);
+        await transaccion.CommitAsync(ct);
+        return NoContent();
+    }
+
+    public sealed record AnularFacturaSolicitud([Required, StringLength(250)] string Motivo);
 
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Consultar(int id, CancellationToken cancellationToken)

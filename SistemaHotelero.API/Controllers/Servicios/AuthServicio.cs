@@ -26,19 +26,20 @@ namespace SistemaHotelero.API.Controllers.Servicios
 
         public async Task<Usuario?> ValidarUsuario(
 
-            string nombreUsuario, string password)
+            string nombreUsuario, string password, CancellationToken cancellationToken)
 
         {
 
+            var identificador = nombreUsuario.Trim();
             var usuario = await _context.Usuarios
-
                 .Include(u => u.Rols)
+                .FirstOrDefaultAsync(u => u.NombreUsuario == identificador && u.Activo, cancellationToken);
 
-                .FirstOrDefaultAsync(u =>
-
-                    u.NombreUsuario == nombreUsuario
-
-                    && u.Activo);
+            if (usuario is null && identificador.Contains('@'))
+            {
+                usuario = await _context.Usuarios.Include(u => u.Rols)
+                    .SingleOrDefaultAsync(u => u.Email == identificador && u.Activo, cancellationToken);
+            }
 
             if (usuario == null)
 
@@ -64,7 +65,7 @@ namespace SistemaHotelero.API.Controllers.Servicios
 
             usuario.UltimoAccesoUtc = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
 
             return usuario;
 

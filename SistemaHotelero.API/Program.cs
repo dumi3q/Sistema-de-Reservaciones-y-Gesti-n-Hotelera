@@ -1,3 +1,6 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +24,26 @@ using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<IAuthorizationHandler, AutorizarHospedaje>();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permiso in PermisosHospedaje.Todos)
+        options.AddPolicy(permiso, policy => policy.RequireAuthenticatedUser()
+            .AddRequirements(new PermisoHospedaje(permiso)));
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("Credenciales", contexto => RateLimitPartition.GetFixedWindowLimiter(
+        contexto.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1)
+        }));
+});
 
 var origenesClientes = builder.Configuration.GetSection("Clientes:Origenes").Get<string[]>() ?? [];
 if (origenesClientes.Length > 0)
@@ -36,6 +59,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 
 {
+
+    options.OperationFilter<EjemplosSwagger>();
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
 
@@ -135,9 +160,6 @@ builder.Services
                 }
 
                 var sesion = contexto.Principal?.FindFirst("sesion_id")?.Value;
-                if (sesion is null)
-                    return;
-
                 if (!Guid.TryParse(sesion, out var familiaId)
                     || !await hotel.RefreshTokens.AnyAsync(refresh =>
                         refresh.UsuarioId == usuarioId.Value && refresh.FamiliaId == familiaId
@@ -190,9 +212,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
+
 if (origenesClientes.Length > 0)
     app.UseCors();
-
+app.UseRateLimiter();
 app.UseAuthentication();
 
 app.UseAuthorization();

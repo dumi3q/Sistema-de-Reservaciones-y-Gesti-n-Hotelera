@@ -1,0 +1,60 @@
+SISTEMA HOTELERO · PARTE 3 · ARCHIVOS PARA COPIAR
+
+1. Guardá los cambios abiertos en Visual Studio. Descomprimí el ZIP.
+2. Copiá las carpetas del ZIP dentro de la raíz de tu proyecto. Es la carpeta
+   que contiene Sistema de Reservaciones y Gestión Hotelera.slnx, además de
+   SistemaHotelero.API, SistemaHotelero.Dominio y SistemaHotelero.LogicaNegocio.
+   Aceptá combinar carpetas y reemplazar los archivos correspondientes.
+   Si agregaste tus propios orígenes en appsettings.Development.json,
+   conservá también esas entradas de Clientes:Origenes.
+3. En Visual Studio compilá SistemaHotelero.API y ejecutalo. Usá tu misma base
+   HotelDB, cadena de conexión y configuración JWT. Volvé a iniciar sesión
+   para obtener un token nuevo. Los tokens antiguos sin sesión ya no se aceptan.
+4. Para habilitar acceso a personal que no es administrador, ejecutá
+   Base de Datos/PermisosHospedaje_Mey.sql desde SSMS sobre tu HotelDB. Asigná
+   los permisos resultantes a sus roles en el módulo de roles. El administrador
+   ya tiene acceso por su rol. El script solo inserta códigos que falten.
+
+PARA PROBAR
+
+Swagger muestra ejemplos en las operaciones nuevas. Backend_Mey.http incluye
+el recorrido de login, permisos, pagos, pedidos y facturas para una base de
+pruebas, con solicitudes que modifican datos de prueba. Actualizá la URL y los IDs.
+Verificar-Backend.ps1 verifica respuestas 401 y 403, perfil, alcance de cuentas
+y revocación de sesión. Requiere PowerShell 7, un huésped sin roles de personal,
+una cuenta propia y una cuenta ajena. Ingresá su correo y contraseña cuando
+Get-Credential lo solicite.
+
+  pwsh
+  .\Pruebas_Mey\Verificar-Backend.ps1 -Api https://localhost:7000 -Huesped (Get-Credential) -CuentaPropia 10 -CuentaAjena 11
+
+CORREO
+
+Para activar el envío de avisos y códigos de recuperación, configurá
+Correo:Activo, Correo:Servidor, Correo:Puerto, Correo:Remitente y, si el proveedor
+lo requiere, Correo:Usuario y Correo:Contrasena. Usá secretos de usuario en
+desarrollo o variables de entorno Correo__... al desplegar. El servidor SMTP
+debe admitir STARTTLS. En despliegues con varias instancias, las llaves de
+ASP.NET Core Data Protection deben persistirse y compartirse entre ellas.
+Los códigos vencen a los 20 minutos y se invalidan al cambiar la contraseña.
+
+CORS
+
+El ZIP agrega orígenes locales comunes de Angular e Ionic solo en Development.
+En un despliegue, configurá Clientes:Origenes con los orígenes exactos del
+frontend web y móvil.
+
+ALCANCE
+
+Base de los cambios: rama Mey-seguridad-backend, commit ce26bfe. Se entregan los
+archivos del backend que cambiaron. La anulación de factura es interna al
+sistema: conserva el detalle, registra el motivo e identifica al usuario en
+auditoría. La cancelación de pedidos se permite en los estados 1 y 2, antes de
+preparar, y queda registrada en el historial. Cotizar requiere login para
+proteger el descuento específico del cliente. La búsqueda de disponibilidad
+se mantiene pública.
+
+La API compiló con 0 errores y 0 advertencias. También se comprobaron Swagger,
+los ejemplos de los endpoints, CORS local de Ionic y HTTP 401 en rutas
+protegidas. Siguen pendientes las pruebas con datos reales en SQL Server,
+el acceso desde el equipo del usuario y la entrega SMTP.

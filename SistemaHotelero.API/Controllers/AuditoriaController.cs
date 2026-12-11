@@ -120,7 +120,9 @@ public class AuditoriaController : ControllerBase
 
                 registro.FechaUtc,
 
-                registro.Resultado
+                registro.Resultado,
+
+                registro.DatosNoSensibles
 
             })
 

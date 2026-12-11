@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
@@ -8,6 +10,7 @@ namespace SistemaHotelero.API.Controllers;
 // Reportes de hospedaje. Con el JWT del compañero 3 llevan la política Reportes.Ver.
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = PermisosHospedaje.Reportes)]
 public class ReporteController : ControllerBase
 {
     private readonly IReporteHospedajeLN _reporteLN;

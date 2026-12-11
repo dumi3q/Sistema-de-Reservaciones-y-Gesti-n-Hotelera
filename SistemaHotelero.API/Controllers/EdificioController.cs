@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
@@ -27,6 +29,7 @@ public class EdificioController : ControllerBase
     public async Task<IActionResult> Obtener(int id)
         => this.Responder(await _edificioLN.ObtenerAsync(new TEdificio { Id = id }));
 
+    [Authorize(Policy = PermisosHospedaje.Habitaciones)]
     [HttpPut("Modificar/{id:int}")]
     public async Task<IActionResult> Modificar(int id, [FromBody] TEdificio datos)
     {

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
@@ -8,6 +10,7 @@ namespace SistemaHotelero.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = PermisosHospedaje.Habitaciones)]
 public class HabitacionController : ControllerBase
 {
     private readonly IHabitacionLN _habitacionLN;

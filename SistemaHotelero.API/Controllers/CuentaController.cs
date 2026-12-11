@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -122,6 +123,39 @@ public class CuentaController : ControllerBase
             .SingleOrDefaultAsync(cancellationToken);
 
         return cuenta is null ? NotFound(new { mensaje = "No se encontró la cuenta." }) : Ok(cuenta);
+    }
+
+    [HttpGet("{id:int}/Pagos")]
+    [EndpointSummary("Lista los pagos y sus reversos de una cuenta accesible al usuario.")]
+    public async Task<IActionResult> ListarPagos(int id, CancellationToken cancellationToken,
+        [FromQuery, Range(1, int.MaxValue / 100)] int pagina = 1,
+        [FromQuery, Range(1, 100)] int tamano = 20)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+            return Unauthorized();
+
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId, cancellationToken);
+        if (actor is null)
+            return Forbid();
+
+        var cuentas = _contexto.Cuentas.AsNoTracking().Where(cuenta => cuenta.Id == id
+            && (actor.EsAdministrador || cuenta.Cliente.PersonaId == actor.PersonaId));
+        if (!await cuentas.AnyAsync(cancellationToken))
+            return NotFound(new { mensaje = "No se encontró la cuenta." });
+
+        var pagos = await cuentas.SelectMany(cuenta => cuenta.Pagos)
+            .OrderByDescending(pago => pago.FechaPagoUtc).ThenByDescending(pago => pago.Id)
+            .Skip((pagina - 1) * tamano).Take(tamano)
+            .Select(pago => new
+            {
+                pago.Id, pago.Monto, pago.MetodoPago, pago.Referencia, pago.UltimosCuatro,
+                pago.FechaPagoUtc, pago.Estado,
+                reversos = pago.ReversosPagos.OrderBy(r => r.Id).Select(r => new
+                {
+                    r.Id, r.Monto, r.Motivo, r.FechaUtc
+                }).ToList()
+            }).ToListAsync(cancellationToken);
+        return Ok(new { cuentaId = id, pagina, tamano, pagos });
     }
 
     [HttpGet("{id:int}/Pagos/{pagoId:int}/Comprobante")]

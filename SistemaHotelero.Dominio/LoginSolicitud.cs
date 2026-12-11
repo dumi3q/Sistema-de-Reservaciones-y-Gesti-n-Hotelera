@@ -8,11 +8,13 @@ public sealed class LoginSolicitud
 
     [Required]
 
-    [StringLength(50)]
+    [StringLength(150)]
 
     public string NombreUsuario { get; set; } = string.Empty;
 
     [Required]
+
+    [StringLength(128)]
 
     public string Contrasena { get; set; } = string.Empty;
 
