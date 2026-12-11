@@ -292,6 +292,7 @@ public class PedidoRestauranteController : ControllerBase
 
             });
 
+            AuditoriaServicio.RegistrarExito(_contexto, User, "CAMBIAR_ESTADO", "PedidoRestaurante", pedido.Id);
             await _contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
 
@@ -428,6 +429,8 @@ public class PedidoRestauranteController : ControllerBase
             _contexto.PedidosRestaurantes.Add(pedido);
 
             await _contexto.SaveChangesAsync(cancellationToken);
+            AuditoriaServicio.RegistrarExito(_contexto, User, "CREAR", "PedidoRestaurante", pedido.Id);
+            await _contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
 
             return StatusCode(201, new
@@ -507,6 +510,7 @@ public class PedidoRestauranteController : ControllerBase
 
         try
         {
+            AuditoriaServicio.RegistrarExito(_contexto, User, "EDITAR", "PedidoRestaurante", pedido.Id);
             await _contexto.SaveChangesAsync(cancellationToken);
             return NoContent();
         }

@@ -309,6 +309,8 @@ public class FacturaController : ControllerBase
             _contexto.Facturas.Add(factura);
 
             await _contexto.SaveChangesAsync(cancellationToken);
+            AuditoriaServicio.RegistrarExito(_contexto, User, "EMITIR", "Factura", factura.Id);
+            await _contexto.SaveChangesAsync(cancellationToken);
 
             await transaccion.CommitAsync(cancellationToken);
 

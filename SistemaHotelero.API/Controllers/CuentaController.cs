@@ -77,6 +77,8 @@ public class CuentaController : ControllerBase
 
             _contexto.Cuentas.Add(cuenta);
             await _contexto.SaveChangesAsync(cancellationToken);
+            AuditoriaServicio.RegistrarExito(_contexto, User, "ABRIR_CONSUMO", "Cuenta", cuenta.Id);
+            await _contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
 
             return StatusCode(201, new { cuentaId = cuenta.Id, cuenta.ClienteId, cuenta.Tipo });
@@ -356,6 +358,8 @@ public class CuentaController : ControllerBase
             _contexto.Pagos.Add(pago);
 
             await _contexto.SaveChangesAsync(cancellationToken);
+            AuditoriaServicio.RegistrarExito(_contexto, User, "REGISTRAR", "Pago", pago.Id);
+            await _contexto.SaveChangesAsync(cancellationToken);
 
             await transaccion.CommitAsync(cancellationToken);
 
@@ -513,6 +517,8 @@ public class CuentaController : ControllerBase
 
             _contexto.ReversosPagos.Add(reverso);
 
+            await _contexto.SaveChangesAsync(cancellationToken);
+            AuditoriaServicio.RegistrarExito(_contexto, User, "REVERSAR", "Pago", pagoId);
             await _contexto.SaveChangesAsync(cancellationToken);
 
             await transaccion.CommitAsync(cancellationToken);

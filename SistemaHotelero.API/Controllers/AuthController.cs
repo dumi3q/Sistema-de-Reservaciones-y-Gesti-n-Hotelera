@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ using SistemaHotelero.AccesoDatos.Contexto;
 using SistemaHotelero.API.Controllers.Servicios;
 using SistemaHotelero.Dominio;
 using SistemaHotelero.Dominio.Entidades;
+using SistemaHotelero.Dominio.Enumeraciones;
 
 namespace SistemaHotelero.API.Controllers;
 
@@ -40,9 +42,65 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpGet("perfil")]
-    public IActionResult Perfil()
+    public async Task<IActionResult> Perfil(CancellationToken cancellationToken)
     {
-        return Ok(new { nombreUsuario = User.Identity?.Name });
+        if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
+            return Unauthorized();
+
+        var perfil = await _contexto.Usuarios.AsNoTracking()
+            .Where(usuario => usuario.Id == usuarioId && usuario.Activo)
+            .Select(usuario => new
+            {
+                usuario.NombreUsuario,
+                clienteId = usuario.Persona.Cliente != null && usuario.Persona.Cliente.Activo
+                    ? (int?)usuario.Persona.Cliente.Id : null,
+                cuentaConsumoId = usuario.Persona.Cliente == null ? null : usuario.Persona.Cliente.Cuenta
+                    .Where(cuenta => cuenta.Tipo == (byte)TipoCuenta.Consumo
+                        && cuenta.Estado == (byte)EstadoCuenta.Abierta && cuenta.FechaCierreUtc == null)
+                    .OrderByDescending(cuenta => cuenta.Id)
+                    .Select(cuenta => (int?)cuenta.Id)
+                    .FirstOrDefault()
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return perfil is null ? Unauthorized() : Ok(perfil);
+    }
+
+    [HttpPost("registro")]
+    public async Task<IActionResult> Registrar(
+        [FromBody] RegistroHuespedSolicitud solicitud, CancellationToken cancellationToken)
+    {
+        var nombreUsuario = solicitud.NombreUsuario.Trim();
+        var email = solicitud.Email.Trim();
+        var ahora = DateTime.UtcNow;
+        var persona = new Persona
+        {
+            Nombres = solicitud.Nombres.Trim(),
+            Apellidos = solicitud.Apellidos.Trim(),
+            EmailContacto = email
+        };
+        var usuario = new Usuario
+        {
+            Persona = persona,
+            NombreUsuario = nombreUsuario,
+            Email = email,
+            Activo = true,
+            FechaCreacionUtc = ahora
+        };
+        usuario.PasswordHash = new PasswordHasher<Usuario>().HashPassword(usuario, solicitud.Contrasena);
+        _contexto.Usuarios.Add(usuario);
+        _contexto.Clientes.Add(new Cliente { Persona = persona, Activo = true, FechaRegistroUtc = ahora });
+
+        try
+        {
+            await _contexto.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict(new { mensaje = "El usuario o correo ya está en uso." });
+        }
+
+        return StatusCode(201, new { usuario.Id, usuario.NombreUsuario });
     }
 
     [HttpPost("login")]
@@ -84,6 +142,7 @@ public class AuthController : ControllerBase
             var hash = CalcularHash(solicitud.RefreshToken);
             var actual = await _contexto.RefreshTokens
                 .Include(token => token.Usuario)
+                .ThenInclude(usuario => usuario.Rols)
                 .SingleOrDefaultAsync(token => token.TokenHash == hash, cancellationToken);
 
             var ahora = DateTimeOffset.FromUnixTimeSeconds(
@@ -253,11 +312,30 @@ public class AuthController : ControllerBase
             id = usuario.Id,
             nombreUsuario = usuario.NombreUsuario,
             email = usuario.Email,
+            esAdministrador = usuario.Rols.Any(rol => rol.Activo && rol.Nombre == "Administrador"),
             token = new JwtSecurityTokenHandler().WriteToken(jwtToken),
             expiraUtc = expira,
             refreshToken,
             refreshExpiraUtc = expiraRefresh
         };
+    }
+
+    public sealed class RegistroHuespedSolicitud
+    {
+        [Required, StringLength(100)]
+        public string Nombres { get; init; } = string.Empty;
+
+        [Required, StringLength(100)]
+        public string Apellidos { get; init; } = string.Empty;
+
+        [Required, StringLength(50)]
+        public string NombreUsuario { get; init; } = string.Empty;
+
+        [Required, EmailAddress, StringLength(150)]
+        public string Email { get; init; } = string.Empty;
+
+        [Required, StringLength(128, MinimumLength = 8)]
+        public string Contrasena { get; init; } = string.Empty;
     }
 
     public sealed class RefreshSolicitud

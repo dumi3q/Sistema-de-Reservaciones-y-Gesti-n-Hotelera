@@ -22,6 +22,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
+var origenesClientes = builder.Configuration.GetSection("Clientes:Origenes").Get<string[]>() ?? [];
+if (origenesClientes.Length > 0)
+{
+    builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+        policy.WithOrigins(origenesClientes).AllowAnyHeader().AllowAnyMethod()));
+}
+
 builder.Services.AddOpenApi();
 
 builder.Services.AddEndpointsApiExplorer();
@@ -182,6 +189,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+if (origenesClientes.Length > 0)
+    app.UseCors();
 
 app.UseAuthentication();
 
