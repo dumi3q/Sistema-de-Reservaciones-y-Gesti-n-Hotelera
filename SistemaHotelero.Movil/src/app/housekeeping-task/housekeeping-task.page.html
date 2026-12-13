@@ -1,0 +1,147 @@
+<ion-header
+  ><ion-toolbar>
+    <ion-buttons slot="start"><ion-back-button defaultHref="/app/housekeeping" text="Volver" /></ion-buttons>
+    <ion-title>Mi tarea</ion-title>
+  </ion-toolbar></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    @if (task(); as task) {
+    <p class="eyebrow">{{ task.type }}</p>
+    <h1>Habitación {{ task.room }}</h1>
+    <div class="between">
+      <ion-badge
+        [color]="task.status === 'Completada' ? 'success' : task.status === 'Bloqueada' ? 'warning' : 'primary'"
+        role="status"
+        >{{ task.status === 'Pendiente' ? 'Sin iniciar' : task.status === 'Bloqueada' ? 'Pausada por un problema' :
+        task.status }}</ion-badge
+      >
+      <span>Antes de {{ task.due }}</span>
+    </div>
+    <p>
+      {{ task.occupancy === 'Ocupada' ? 'Hay huéspedes. Verifica el permiso de entrada.' : 'No hay huéspedes en esta
+      habitación.' }}
+    </p>
+    @if (task.privacy) {
+    <div class="access-note" role="note">
+      <strong>No molestar · No entres todavía</strong>
+      <p>Espera a que recepción confirme la autorización de acceso.</p>
+    </div>
+    }
+    <p class="feedback" role="status">{{ message() }}</p>
+    @if (task.status === 'En curso') {
+    <h2>Pasos del servicio</h2>
+    <p role="status">{{ done() }} de {{ task.checklist.length }} completados. Marca cada paso al terminarlo.</p>
+    <ion-progress-bar
+      [value]="done() / task.checklist.length"
+      aria-label="Progreso de la tarea"
+      [attr.aria-valuetext]="done() + ' de ' + task.checklist.length + ' pasos completados'"
+    />
+    <ion-list class="checklist">
+      @for (check of task.checklist; track $index; let index = $index) {
+      <ion-item [class.step-done]="check.done">
+        <ion-checkbox
+          labelPlacement="end"
+          justify="start"
+          [checked]="check.done"
+          [disabled]="!work.hotel.online()"
+          (ionChange)="work.check(task.id,index,$event.detail.checked)"
+          >{{ check.label }}</ion-checkbox
+        >
+      </ion-item>
+      }
+    </ion-list>
+    } @else { @if (task.status === 'Pendiente' && !task.privacy) {
+    <div class="next-step">
+      <h2>Para empezar</h2>
+      <p>Toca <strong>Iniciar tarea</strong>. Después podrás marcar los pasos realizados.</p>
+    </div>
+    } @if (task.status === 'Completada') {
+    <p class="feedback">
+      {{ task.occupancy === 'Libre' ? 'Servicio terminado. La habitación queda lista para revisión.' : 'Servicio
+      terminado. La habitación continúa ocupada.' }}
+    </p>
+    }
+    <details>
+      <summary>{{ task.status === 'Completada' ? 'Ver pasos realizados' : 'Ver qué incluye el servicio' }}</summary>
+      <ul class="service-steps">
+        @for (check of task.checklist; track $index) {
+        <li>{{ check.done ? 'Completado: ' : '' }}{{ check.label }}</li>
+        }
+      </ul>
+    </details>
+    }
+    <details class="issue-panel">
+      <summary>{{ task.status === 'Bloqueada' ? 'Seguimiento del problema' : '¿Hay algún problema?' }}</summary>
+      <p>Describe lo ocurrido. Puedes guardar un aviso o pausar la tarea si no puedes continuar.</p>
+      <ion-textarea
+        label="¿Qué ocurrió?"
+        labelPlacement="stacked"
+        placeholder="Por ejemplo: falta ropa de cama limpia"
+        maxlength="400"
+        [counter]="true"
+        [autoGrow]="true"
+        [value]="note()"
+        (ionInput)="note.set($any($event.detail.value) || '')"
+      />
+      <ion-button expand="block" fill="outline" [disabled]="!work.hotel.online()" (click)="report()"
+        >Guardar aviso sin pausar</ion-button
+      >
+      @if (['Pendiente','En curso'].includes(task.status)) {
+      <ion-button expand="block" fill="outline" [disabled]="!work.hotel.online()" (click)="act('block')"
+        >Pausar por este problema</ion-button
+      >
+      } @if (task.status === 'Bloqueada' && !task.privacy) {
+      <p>Para reanudar, escribe cómo se resolvió el problema.</p>
+      <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="act('resume')">Reanudar tarea</ion-button>
+      }
+    </details>
+    <details>
+      <summary>Historial · {{ task.notes.length }} registros</summary>
+      @for (note of task.notes; track $index) {
+      <ion-card
+        ><ion-card-content
+          ><p>{{ note.text }}</p>
+          <small>{{ note.date | date:'dd/MM/yyyy HH:mm' }}</small></ion-card-content
+        ></ion-card
+      >
+      } @empty {
+      <p>Todavía no hay cambios ni avisos registrados.</p>
+      }
+    </details>
+    } @else {
+    <h1>Tarea no encontrada</h1>
+    <p>Vuelve al turno para elegir otra tarea.</p>
+    <ion-button routerLink="/app/housekeeping">Ver mis tareas</ion-button>
+    }
+  </main></ion-content
+>
+@if (task(); as task) {
+<ion-footer
+  ><ion-toolbar
+    ><div class="task-action">
+      @if (task.status === 'Pendiente' && !task.privacy) {
+      <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="act('start')">Iniciar tarea</ion-button>
+      } @else if (task.status === 'En curso') {
+      <p class="action-hint" role="status">
+        {{ done() === task.checklist.length ? 'Todos los pasos están listos.' : 'Faltan ' + (task.checklist.length -
+        done()) + ' pasos para terminar.' }}
+      </p>
+      <ion-button
+        expand="block"
+        [disabled]="!work.hotel.online() || done() !== task.checklist.length"
+        (click)="finish()"
+        >Completar tarea</ion-button
+      >
+      } @else {
+      <ion-button
+        expand="block"
+        [fill]="task.status === 'Completada' ? 'solid' : 'outline'"
+        routerLink="/app/housekeeping"
+        >Volver a mis tareas</ion-button
+      >
+      }
+    </div></ion-toolbar
+  ></ion-footer
+>
+}

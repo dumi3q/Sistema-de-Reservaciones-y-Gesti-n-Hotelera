@@ -1,0 +1,17 @@
+<img
+  [src]="url()"
+  [alt]="alt()"
+  [class.image-ready]="state() === 'ready'"
+  (load)="state.set('ready')"
+  (error)="state.set('error')"
+/>
+@if (state() === 'loading') {
+  <div class="image-status" role="status">
+    <span class="sr-only">Cargando imagen</span><ion-skeleton-text [animated]="true" aria-hidden="true" />
+  </div>
+} @else if (state() === 'error') {
+  <div class="image-status image-error" role="status">
+    <p>Imagen no disponible</p>
+    <ion-button size="small" fill="outline" (click)="retry()">Reintentar imagen</ion-button>
+  </div>
+}

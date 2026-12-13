@@ -1,21 +1,51 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title> Blank </ion-title>
-  </ion-toolbar>
-</ion-header>
-
-<ion-content [fullscreen]="true">
-  <ion-header collapse="condense">
-    <ion-toolbar>
-      <ion-title size="large">Blank</ion-title>
-    </ion-toolbar>
-  </ion-header>
-
-  <div id="container">
-    <strong>Ready to create an app?</strong>
-    <p>
-      Start with Ionic
-      <a target="_blank" rel="noopener noreferrer" href="https://ionicframework.com/docs/components">UI Components</a>
-    </p>
+<ion-header
+  ><ion-toolbar><ion-title>HotelHub</ion-title></ion-toolbar></ion-header
+>
+<ion-content>
+  <div class="page-pad">
+    @if (session.active()) {
+    <p class="feedback">Hola, {{ session.name() }} · Sesión de muestra</p>
+    }
+    <p class="eyebrow">BIENVENIDO A TU ESTADÍA</p>
+    <h1>Tu próxima pausa<br />empieza aquí.</h1>
+    <div class="hero">
+      <app-hotel-image
+        src="assets/images/hotel-exterior.webp"
+        alt="Entrada de un hotel rodeada de jardines tropicales"
+      />
+      <div class="hero-copy">
+        <span>Descansa. Descubre. Disfruta.</span
+        ><ion-button routerLink="/app/rooms" color="light">Buscar habitación</ion-button>
+      </div>
+    </div>
+    <h2>¿Qué te gustaría hacer?</h2>
+    <nav class="shortcuts" aria-label="Accesos a tu estadía">
+      <a routerLink="/app/bookings" class="shortcut"
+        ><span class="tile-symbol" aria-hidden="true">⌂</span><strong>Mis reservas</strong
+        ><span>{{ demo.bookings().length }} en esta sesión</span></a
+      >
+      <a routerLink="/app/cart" class="shortcut"
+        ><span class="tile-symbol" aria-hidden="true">≡</span><strong>Mis pedidos</strong
+        ><span>{{ demo.orders().length }} pedidos · {{ demo.cartCount() }} en carrito</span></a
+      >
+      <a routerLink="/app/notifications" class="shortcut"
+        ><span class="tile-symbol" aria-hidden="true">◉</span><strong>Notificaciones</strong
+        ><span>{{ demo.unread() }} sin leer</span></a
+      >
+      <a routerLink="/app/requests" class="shortcut"
+        ><span class="tile-symbol" aria-hidden="true">＋</span><strong>Solicitar ayuda</strong
+        ><span>Limpieza, toallas y recepción</span></a
+      >
+    </nav>
+    <ion-card class="dining-card"
+      ><ion-card-content
+        ><p class="eyebrow">A TU GUSTO</p>
+        <h2>Algo rico te espera.</h2>
+        <p>Conoce el restaurante o prepara un pedido para tu habitación.</p>
+        <ion-button fill="outline" routerLink="/app/dining">Explorar opciones</ion-button></ion-card-content
+      ></ion-card
+    >
+    <ion-button expand="block" fill="clear" routerLink="/app/help">¿Primera visita? Te ayudamos</ion-button>
+    <ion-note class="demo-note">Vista de prueba · Los cambios duran durante esta sesión.</ion-note>
   </div>
 </ion-content>

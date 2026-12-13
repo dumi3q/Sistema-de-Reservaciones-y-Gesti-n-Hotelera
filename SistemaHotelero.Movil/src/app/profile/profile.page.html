@@ -1,0 +1,138 @@
+<ion-header
+  ><ion-toolbar><ion-title>Mi cuenta</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    <div class="avatar" aria-hidden="true">
+      {{ ((session.active() ? session.name() : demo.profile().name)[0] || 'H').toUpperCase() }}
+    </div>
+    <h1>Hola, {{ session.active() ? session.name() : demo.profile().name }}.</h1>
+    @if (session.active()) { <ion-badge color="success">Sesión de muestra · {{ session.roleLabel() }}</ion-badge> }
+    @else {
+    <p>Exploras como invitado.</p>
+    } @if (session.staff()) {
+    <ion-list inset>
+      <ion-item [routerLink]="session.home()" detail
+        ><ion-label>Mi turno de {{ session.roleLabel().toLowerCase() }}</ion-label></ion-item
+      >
+      <ion-item routerLink="/app/work-notifications" detail><ion-label>Avisos del turno</ion-label></ion-item>
+      <ion-item routerLink="/app/help" detail><ion-label>Ayuda y uso de la app</ion-label></ion-item>
+    </ion-list>
+    } @else {
+
+    <ion-list inset>
+      <ion-item routerLink="/app/bookings" detail><ion-label>Mis reservas</ion-label></ion-item>
+      <ion-item routerLink="/app/cart" detail><ion-label>Carrito y pedidos</ion-label></ion-item>
+      <ion-item routerLink="/app/requests" detail><ion-label>Solicitudes de servicio</ion-label></ion-item>
+      <ion-item routerLink="/app/notifications" detail
+        ><ion-label>Notificaciones · {{ demo.unread() }} sin leer</ion-label></ion-item
+      >
+      <ion-item routerLink="/app/payments" detail><ion-label>Pagos registrados</ion-label></ion-item>
+      <ion-item routerLink="/app/help" detail><ion-label>Ayuda y cómo usar la app</ion-label></ion-item>
+      @if (!session.active()) {
+      <ion-item routerLink="/login" detail><ion-label>Iniciar sesión o crear cuenta</ion-label></ion-item> }
+    </ion-list>
+    <details>
+      <summary>Editar mis datos personales</summary>
+      <p>Completa solo los datos que necesites para revisar el formulario.</p>
+      <form (ngSubmit)="save()" novalidate>
+        <ion-input
+          name="name"
+          label="Nombre completo"
+          labelPlacement="stacked"
+          autocomplete="name"
+          maxlength="100"
+          [(ngModel)]="draft.name"
+          [errorText]="error('name')"
+          [class.ion-invalid]="!!error('name')"
+          [class.ion-touched]="submitted()"
+        />
+        <ion-input
+          name="email"
+          label="Correo electrónico (opcional)"
+          labelPlacement="stacked"
+          type="email"
+          autocomplete="email"
+          maxlength="150"
+          [(ngModel)]="draft.email"
+          [errorText]="error('email')"
+          [class.ion-invalid]="!!error('email')"
+          [class.ion-touched]="submitted()"
+        />
+        <ion-input
+          name="phone"
+          label="Teléfono (opcional)"
+          labelPlacement="stacked"
+          type="tel"
+          autocomplete="tel"
+          maxlength="30"
+          [(ngModel)]="draft.phone"
+          [errorText]="error('phone')"
+          [class.ion-invalid]="!!error('phone')"
+          [class.ion-touched]="submitted()"
+        />
+        <details>
+          <summary>Identificación y preferencias (opcionales)</summary>
+          <ion-select
+            name="documentType"
+            label="Tipo de identificación"
+            labelPlacement="stacked"
+            [(ngModel)]="draft.documentType"
+            ><ion-select-option>Cédula</ion-select-option><ion-select-option>Pasaporte</ion-select-option
+            ><ion-select-option>Otro</ion-select-option></ion-select
+          >
+          <ion-input
+            name="document"
+            label="Número de identificación"
+            labelPlacement="stacked"
+            maxlength="30"
+            [(ngModel)]="draft.document"
+          />
+          <ion-input
+            name="nationality"
+            label="Nacionalidad"
+            labelPlacement="stacked"
+            maxlength="60"
+            [(ngModel)]="draft.nationality"
+          />
+          <ion-input
+            name="birthDate"
+            label="Fecha de nacimiento"
+            labelPlacement="stacked"
+            type="date"
+            [max]="demo.today()"
+            [(ngModel)]="draft.birthDate"
+            [errorText]="error('birthDate')"
+            [class.ion-invalid]="!!error('birthDate')"
+            [class.ion-touched]="submitted()"
+          />
+          <ion-textarea
+            name="preferences"
+            label="Preferencias de estancia"
+            labelPlacement="stacked"
+            maxlength="300"
+            [counter]="true"
+            [autoGrow]="true"
+            [(ngModel)]="draft.preferences"
+          />
+        </details>
+        <ion-button expand="block" type="submit">Guardar perfil de prueba</ion-button>
+        <ion-button expand="block" fill="clear" (click)="discard()">Descartar cambios</ion-button>
+      </form>
+    </details>
+    <p class="feedback" role="status">{{ message() }}</p>
+    }
+    <ion-button expand="block" fill="outline" routerLink="/demo-access">Cambiar recorrido de muestra</ion-button>
+    @if (session.active()) {
+    <ion-button expand="block" fill="clear" color="danger" (click)="logout()">Cerrar sesión de muestra</ion-button>
+    <details class="demo-controls">
+      <summary>Probar estados de acceso</summary>
+      <ion-button expand="block" fill="outline" (click)="expire()">Simular sesión vencida</ion-button>
+      <ion-button expand="block" fill="outline" routerLink="/access-denied">Ver acceso denegado</ion-button>
+    </details>
+    }
+    <p class="demo-note">
+      Datos de demostración en memoria. No uses información personal real para probar los formularios.
+    </p>
+  </main></ion-content
+>

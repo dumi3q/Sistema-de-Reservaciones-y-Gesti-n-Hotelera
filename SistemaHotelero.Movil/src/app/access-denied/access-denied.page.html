@@ -1,0 +1,15 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Acceso no permitido</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">ACCESO RESTRINGIDO</p>
+    <h1>Esta sección pertenece a otro rol.</h1>
+    <p>El recorrido actual no incluye este apartado de trabajo.</p>
+    <ion-button expand="block" [routerLink]="session.home()">Volver a mi inicio</ion-button>
+    <ion-button expand="block" fill="outline" routerLink="/demo-access">Elegir otro recorrido de muestra</ion-button>
+    <p class="demo-note">La restricción es de navegación visual. Los permisos reales se validarán en el servidor.</p>
+  </main></ion-content
+>

@@ -1,0 +1,68 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/login" text="Volver" /></ion-buttons
+    ><ion-title>Recuperar acceso</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">ESTAMOS PARA AYUDARTE</p>
+    @if (step() === 'email') {
+    <h1>Recupera tu acceso.</h1>
+    <p>Indica el correo asociado a tu cuenta.</p>
+    <form (ngSubmit)="request()" novalidate>
+      <ion-input
+        name="email"
+        label="Correo electrónico"
+        labelPlacement="stacked"
+        type="email"
+        autocomplete="email"
+        [(ngModel)]="email"
+        [errorText]="message()"
+        [class.ion-invalid]="!!message()"
+        [class.ion-touched]="!!message()"
+      />
+      <ion-button type="submit" expand="block">Continuar con la recuperación</ion-button>
+    </form>
+    } @else if (step() === 'sent') {
+    <div class="success-mark" aria-hidden="true">✓</div>
+    <h1>Revisa tu correo.</h1>
+    <p>En la versión conectada recibirás las instrucciones si existe una cuenta asociada a ese correo.</p>
+    <p class="demo-note">Esta es la confirmación de muestra. No se ha enviado ningún correo.</p>
+    <ion-button expand="block" (click)="step.set('reset')">Ver cambio de contraseña de prueba</ion-button>
+    <ion-button fill="outline" expand="block" (click)="step.set('email')">Cambiar correo</ion-button>
+    } @else if (step() === 'reset') {
+    <h1>Elige una nueva contraseña.</h1>
+    <p>Usa al menos 8 caracteres.</p>
+    <form (ngSubmit)="reset()" novalidate>
+      <ion-input
+        name="password"
+        label="Nueva contraseña"
+        labelPlacement="stacked"
+        autocomplete="new-password"
+        [type]="visible() ? 'text' : 'password'"
+        [(ngModel)]="password"
+      />
+      <ion-input
+        name="confirm"
+        label="Repetir contraseña"
+        labelPlacement="stacked"
+        autocomplete="new-password"
+        [type]="visible() ? 'text' : 'password'"
+        [(ngModel)]="confirm"
+      />
+      <ion-button fill="clear" expand="block" [attr.aria-pressed]="visible()" (click)="visible.set(!visible())"
+        >{{ visible() ? 'Ocultar contraseñas' : 'Mostrar contraseñas' }}</ion-button
+      >
+      <p class="field-error" role="alert">{{ message() }}</p>
+      <ion-button type="submit" expand="block">Probar cambio de contraseña</ion-button>
+    </form>
+    } @else {
+    <div class="success-mark" aria-hidden="true">✓</div>
+    <h1>Todo listo en esta vista.</h1>
+    <p>El formulario se completó correctamente. No se ha cambiado ninguna contraseña real.</p>
+    <ion-button expand="block" routerLink="/login">Volver al acceso</ion-button>
+    }
+    <p class="demo-note">Recorrido visual de demostración, sin conexión a servicios de autenticación.</p>
+  </main></ion-content
+>

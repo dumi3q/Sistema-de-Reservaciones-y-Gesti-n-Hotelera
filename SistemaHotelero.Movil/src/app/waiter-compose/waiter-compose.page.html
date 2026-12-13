@@ -1,0 +1,98 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Volver" /></ion-buttons
+    ><ion-title>Tomar pedido</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    @if (table(); as table) {
+    <p class="eyebrow">MESA {{ table.id }} · {{ table.zone }}</p>
+    <h1>{{ review() ? 'Revisa la comanda.' : 'Elige los platillos.' }}</h1>
+    <p class="field-error" role="alert">{{ message() }}</p>
+    @if (!['Tomar pedido','Servida','En preparación','Listo para servir'].includes(table.status)) {
+    <p>Esta mesa no permite nuevos pedidos en su estado actual.</p>
+    <ion-button [routerLink]="['/app/waiter/tables',table.id]">Volver a la mesa</ion-button> } @else if (review()) {
+    @for (line of draft(); track line.dishId) {
+    <ion-card
+      ><ion-card-content
+        ><div class="between">
+          <strong>{{ line.quantity }} × {{ line.name }}</strong
+          ><span>{{ line.price * line.quantity | currency:'USD' }}</span>
+        </div></ion-card-content
+      ></ion-card
+    >
+    }
+    <ion-textarea
+      label="Alergias o indicaciones (opcional)"
+      labelPlacement="stacked"
+      maxlength="300"
+      [counter]="true"
+      [autoGrow]="true"
+      [value]="note()"
+      (ionInput)="note.set($any($event.detail.value) || '')"
+    />
+    <h2>Subtotal {{ work.total(draft()) | currency:'USD' }}</h2>
+    <p class="demo-note">Comanda de muestra, antes de impuestos. No se envía a una cocina real.</p>
+    <ion-button expand="block" [disabled]="!work.hotel.online() || !count()" (click)="send()"
+      >Enviar comanda de prueba</ion-button
+    ><ion-button expand="block" fill="clear" (click)="review.set(false)">Volver a los platillos</ion-button>
+    } @else {
+    <ion-searchbar
+      aria-label="Buscar platillos"
+      placeholder="Buscar un platillo"
+      [value]="search()"
+      (ionInput)="search.set($any($event.detail.value) || '')"
+    />
+    <ion-select
+      label="Categoría"
+      labelPlacement="stacked"
+      [value]="category()"
+      (ionChange)="category.set($event.detail.value)"
+    >
+      @for (item of ['Todas','Desayunos','Entradas','Platos fuertes','Postres','Bebidas']; track item) {
+      <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
+    >
+    @for (dish of dishes(); track dish.id) {
+    <ion-card
+      ><ion-card-content
+        ><h2>{{ dish.name }}</h2>
+        <p>{{ dish.description }}</p>
+        <div class="between">
+          <strong>{{ dish.price | currency:'USD' }}</strong>
+          <div class="work-quantity">
+            <ion-button
+              fill="outline"
+              [disabled]="!work.hotel.online() || !quantity(dish.id)"
+              [attr.aria-label]="'Quitar ' + dish.name"
+              (click)="work.adjust(table.id,dish.id,-1)"
+              >−</ion-button
+            ><span aria-live="polite">{{ quantity(dish.id) }}</span
+            ><ion-button
+              fill="outline"
+              [disabled]="!work.hotel.online() || quantity(dish.id) >= 20"
+              [attr.aria-label]="'Agregar ' + dish.name"
+              (click)="work.adjust(table.id,dish.id,1)"
+              >+</ion-button
+            >
+          </div>
+        </div></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <p>No hay platillos con esa búsqueda.</p>
+    <ion-button fill="clear" (click)="search.set(''); category.set('Todas')">Quitar filtros</ion-button> } } } @else {
+    <h1>Mesa no encontrada</h1>
+    <ion-button routerLink="/app/waiter">Volver a mesas</ion-button> }
+  </main></ion-content
+>
+@if (table() && !review() && ['Tomar pedido','Servida','En preparación','Listo para servir'].includes(table()!.status))
+{
+<ion-footer
+  ><ion-toolbar
+    ><div class="work-footer">
+      <strong>{{ count() }} unidades · {{ work.total(draft()) | currency:'USD' }}</strong
+      ><ion-button [disabled]="!count()" (click)="review.set(true)">Revisar pedido</ion-button>
+    </div></ion-toolbar
+  ></ion-footer
+>
+}

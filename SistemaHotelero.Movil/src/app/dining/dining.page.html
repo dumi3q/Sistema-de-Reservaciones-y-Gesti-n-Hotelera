@@ -1,0 +1,62 @@
+<ion-header
+  ><ion-toolbar><ion-title>Comer en HotelHub</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><div class="page-pad">
+    <ion-segment [value]="mode()" (ionChange)="mode.set($any($event.detail.value))">
+      <ion-segment-button value="restaurante"><ion-label>Restaurante</ion-label></ion-segment-button>
+      <ion-segment-button value="habitacion"><ion-label>A la habitación</ion-label></ion-segment-button>
+    </ion-segment>
+    <h1>{{ mode() === 'restaurante' ? 'Sabores para compartir.' : 'Disfruta sin salir.' }}</h1>
+    <p>
+      {{ mode() === 'restaurante' ? 'Consulta la carta para comer en el restaurante.' : 'Prepara un pedido de prueba
+      para tu habitación.' }}
+    </p>
+    <ion-select
+      label="Categoría"
+      labelPlacement="stacked"
+      interface="action-sheet"
+      [value]="category()"
+      (ionChange)="category.set($event.detail.value)"
+    >
+      @for (item of categories; track item) { <ion-select-option [value]="item">{{ item }}</ion-select-option> }
+    </ion-select>
+    @for (dish of dishes(); track dish.id) {
+    <ion-card
+      ><ion-card-content
+        ><p class="eyebrow">{{ dish.category }}</p>
+        <h2>{{ dish.name }}</h2>
+        <p>{{ dish.description }}</p>
+        <div class="between">
+          <strong>{{ dish.price | currency: 'USD' }}</strong> @if (mode() === 'habitacion') {
+          <ion-button size="small" [attr.aria-label]="'Agregar ' + dish.name" (click)="add(dish.id, dish.name)"
+            >Agregar</ion-button
+          >
+          }
+        </div>
+      </ion-card-content></ion-card
+    >
+    }
+  </div></ion-content
+>
+@if (mode() === 'habitacion' || demo.cartCount() > 0) {
+<ion-footer
+  ><ion-toolbar
+    ><div class="cart-bar">
+      <div>
+        <strong>{{ demo.cartCount() }} en carrito</strong>
+        <p>{{ demo.cartTotal() | currency: 'USD' }}</p>
+      </div>
+      <ion-button routerLink="/app/cart">Ver carrito</ion-button>
+    </div></ion-toolbar
+  ></ion-footer
+>
+}
+<ion-toast
+  [isOpen]="!!toast()"
+  [message]="toast()"
+  [duration]="2200"
+  position="top"
+  color="primary"
+  (didDismiss)="toast.set('')"
+/>

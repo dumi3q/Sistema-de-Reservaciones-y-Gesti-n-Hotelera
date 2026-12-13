@@ -1,37 +1,364 @@
-/*
- * App Global CSS
- * ----------------------------------------------------------------------------
- * Put style rules here that you want to apply globally. These styles are for
- * the entire app and not just one component. Additionally, this file can be
- * used as an entry point to import other CSS/Sass files to be included in the
- * output CSS.
- * For more information on global stylesheets, visit the documentation:
- * https://ionicframework.com/docs/layout/global-stylesheets
- */
+/* Estilos base de Ionic para controles, navegación y áreas seguras del dispositivo. */
+@import '@ionic/angular/css/core.css';
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import '@ionic/angular/css/typography.css';
+@import '@ionic/angular/css/display.css';
+@import '@ionic/angular/css/padding.css';
+@import '@ionic/angular/css/flex-utils.css';
 
-/* Core CSS required for Ionic components to work properly */
-@import "@ionic/angular/css/core.css";
+/* HotelHub comparte la paleta de la web y mantiene controles cómodos para tocar. */
+ion-toolbar {
+  --background: #fffefa;
+  --color: #304b3d;
+  --border-color: #dce3d6;
+}
 
-/* Basic CSS for apps built with Ionic */
-@import "@ionic/angular/css/normalize.css";
-@import "@ionic/angular/css/structure.css";
-@import "@ionic/angular/css/typography.css";
-@import "@ionic/angular/css/display.css";
+ion-title {
+  font-weight: 650;
+  font-size: 1.1875rem;
+}
 
-/* Optional CSS utils that can be commented out */
-@import "@ionic/angular/css/padding.css";
-@import "@ionic/angular/css/float-elements.css";
-@import "@ionic/angular/css/text-alignment.css";
-@import "@ionic/angular/css/text-transformation.css";
-@import "@ionic/angular/css/flex-utils.css";
+ion-button {
+  min-height: 44px;
+  --border-radius: 12px;
+  font-weight: 650;
+  text-transform: none;
+  letter-spacing: 0;
+}
 
-/**
- * Ionic Dark Mode
- * -----------------------------------------------------
- * For more info, please see:
- * https://ionicframework.com/docs/theming/dark-mode
- */
+ion-card {
+  --background: #fffefa;
+  border: 1px solid #e2e7dc;
+  border-radius: 16px;
+  box-shadow: none;
+  color: #273b30;
+}
 
-/* @import "@ionic/angular/css/palettes/dark.always.css"; */
-/* @import "@ionic/angular/css/palettes/dark.class.css"; */
-@import '@ionic/angular/css/palettes/dark.system.css';
+ion-card-content {
+  padding: 15px;
+  font-size: 0.9375rem;
+}
+
+ion-input,
+ion-select,
+ion-textarea {
+  min-height: 54px;
+  margin-bottom: 10px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  border: 1px solid #c6d2c3;
+  border-radius: 12px;
+  background: #fffefa;
+}
+
+ion-input,
+ion-textarea {
+  --highlight-color-focused: #304b3d;
+}
+
+.page-pad {
+  padding: 18px 16px 24px;
+  max-width: 700px;
+  margin-inline: auto;
+}
+
+h1 {
+  font-size: clamp(1.5625rem, 7vw, 2.0625rem);
+  line-height: 1.18;
+  font-weight: 550;
+  letter-spacing: -0.8px;
+  margin: 7px 0 16px;
+}
+
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 650;
+}
+
+p {
+  line-height: 1.5;
+  color: #53634e;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 1px;
+  color: #75603c;
+}
+
+.between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.two-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.demo-note {
+  display: block;
+  color: #58674e;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+
+.feedback:not(:empty) {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #274a34;
+  background: #eaf1e3;
+  font-size: 0.9375rem;
+}
+
+.empty-state {
+  padding: 24px 8px;
+  text-align: center;
+}
+
+:focus-visible {
+  outline: 3px solid #8c7447;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Mantiene el aviso de conexión visible sin cubrir la navegación inferior. */
+/* La ranura superior de Ionic reserva la altura real del aviso, incluso con texto ampliado. */
+.offline-banner {
+  flex-shrink: 0;
+  padding: calc(12px + var(--ion-safe-area-top, 0px)) 16px 12px;
+  background: #fff0c2;
+  color: #493914;
+  font-size: 1rem;
+  line-height: 1.4;
+  border-bottom: 2px solid #8c7447;
+}
+
+ion-button {
+  min-height: 48px;
+  font-size: 1rem;
+}
+ion-card-content,
+ion-card-content p,
+ion-note {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+ion-card {
+  margin-inline: 0;
+}
+.between {
+  flex-wrap: wrap;
+}
+details {
+  margin-block: 12px;
+}
+summary {
+  cursor: pointer;
+  padding: 14px 4px;
+  font-weight: 650;
+  min-height: 48px;
+}
+ion-tab-button {
+  min-height: 58px;
+}
+ion-tab-button ion-label {
+  font-size: 0.8125rem;
+}
+@media (max-width: 360px) {
+  .two-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Utilidades de lectura: contenido largo, errores y detalles que también funcionan con texto ampliado. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.field-error:not(:empty) {
+  color: #a32d2d;
+  background: #fff0ec;
+  border-left: 3px solid #a32d2d;
+  padding: 12px;
+  border-radius: 8px;
+}
+.success-mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  color: #304b3d;
+  background: #e1ebda;
+  font-size: 2rem;
+  margin: 20px 0;
+}
+.detail-list {
+  margin: 0;
+}
+.detail-list > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid #dce3d6;
+}
+.detail-list dt {
+  color: #53634e;
+}
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+ion-input,
+ion-select,
+ion-textarea {
+  font-size: 1rem;
+}
+ion-input::part(error-text) {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+ion-button {
+  height: auto;
+  --padding-top: 12px;
+  --padding-bottom: 12px;
+}
+ion-button::part(native) {
+  white-space: normal;
+  line-height: 1.35;
+}
+ion-title {
+  font-size: 1.15rem;
+}
+ion-card-content p,
+.page-pad p {
+  overflow-wrap: anywhere;
+}
+.demo-controls {
+  border: 1px dashed #8c7447;
+  padding: 10px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  ion-skeleton-text {
+    --animation-duration: 0s;
+  }
+}
+
+/* Las etiquetas conservan su contenido completo cuando el usuario aumenta las letras. */
+ion-segment-button {
+  min-width: 0;
+  --padding-start: 8px;
+  --padding-end: 8px;
+}
+ion-segment-button ion-label {
+  white-space: normal;
+  line-height: 1.35;
+}
+ion-tab-button ion-label {
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* Los módulos de trabajo reutilizan superficies y acciones amplias, sin tablas horizontales. */
+.work-banner {
+  padding: 7px 16px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  background: #e7eddf;
+  color: #304b3d;
+  border-bottom: 1px solid #cbd6c5;
+}
+.work-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.work-alerts ion-button {
+  flex: 1 1 130px;
+  margin: 0;
+}
+.work-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.work-stats > div {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid #dce3d6;
+  border-radius: 12px;
+  background: #fffefa;
+}
+.work-stats strong {
+  font-size: 1.5rem;
+}
+.work-stats span {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.work-quantity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.work-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 16px;
+  max-width: 700px;
+  margin: auto;
+}
+.order-line {
+  padding-block: 12px;
+  border-bottom: 1px solid #dce3d6;
+}
+ion-searchbar {
+  padding-inline: 0;
+  --background: #fffefa;
+  --box-shadow: none;
+  --border-radius: 12px;
+}
+ion-badge {
+  white-space: normal;
+  line-height: 1.4;
+}
+@media (max-width: 360px) {
+  .work-stats {
+    gap: 6px;
+  }
+  .work-stats > div {
+    padding: 9px;
+  }
+  .work-stats span {
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,0 +1,76 @@
+<ion-header
+  ><ion-toolbar><ion-title>HotelHub</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><main class="page-pad auth">
+    <app-hotel-image src="assets/images/hotel-exterior.webp" alt="Fachada de HotelHub entre jardines" />
+    <p class="eyebrow">TU ESTADÍA EMPIEZA AQUÍ</p>
+    <h1>{{ register() ? 'Crea tu cuenta.' : 'Qué bueno verte.' }}</h1>
+    <p>Explora como invitado o revisa el formulario de acceso.</p>
+    <form novalidate (ngSubmit)="submit()">
+      @if (register()) {
+      <ion-input
+        name="name"
+        label="Nombre completo"
+        labelPlacement="stacked"
+        autocomplete="name"
+        maxlength="100"
+        [(ngModel)]="name"
+        [errorText]="error('name')"
+        [class.ion-invalid]="!!error('name')"
+        [class.ion-touched]="submitted()"
+      />
+      }
+      <ion-input
+        name="email"
+        label="Correo electrónico"
+        labelPlacement="stacked"
+        type="email"
+        inputmode="email"
+        autocomplete="email"
+        maxlength="150"
+        [(ngModel)]="email"
+        [errorText]="error('email')"
+        [class.ion-invalid]="!!error('email')"
+        [class.ion-touched]="submitted()"
+      />
+      <ion-input
+        name="password"
+        label="Contraseña"
+        labelPlacement="stacked"
+        [type]="visible() ? 'text' : 'password'"
+        [autocomplete]="register() ? 'new-password' : 'current-password'"
+        [(ngModel)]="password"
+        [errorText]="error('password')"
+        [class.ion-invalid]="!!error('password')"
+        [class.ion-touched]="submitted()"
+      />
+      @if (register()) {
+      <ion-input
+        name="confirm"
+        label="Repetir contraseña"
+        labelPlacement="stacked"
+        [type]="visible() ? 'text' : 'password'"
+        autocomplete="new-password"
+        [(ngModel)]="confirm"
+        [errorText]="error('confirm')"
+        [class.ion-invalid]="!!error('confirm')"
+        [class.ion-touched]="submitted()"
+      />
+      }
+      <ion-button fill="clear" expand="block" [attr.aria-pressed]="visible()" (click)="visible.set(!visible())"
+        >{{ visible() ? 'Ocultar contraseñas' : 'Mostrar contraseñas' }}</ion-button
+      >
+      @if (!register()) {
+      <ion-button fill="clear" expand="block" routerLink="/recover">¿Olvidaste tu contraseña?</ion-button> }
+      <ion-button type="submit" expand="block">{{ register() ? 'Probar registro' : 'Probar acceso' }}</ion-button>
+    </form>
+    <p class="feedback" role="status" aria-live="polite">{{ message() }}</p>
+    <ion-button fill="clear" expand="block" (click)="toggle()"
+      >{{ register() ? 'Ya tengo una cuenta' : 'Crear una cuenta' }}</ion-button
+    >
+    <ion-button fill="outline" expand="block" (click)="guest()">Continuar como invitado</ion-button>
+    <ion-button fill="clear" expand="block" routerLink="/demo-access">Explorar roles de muestra</ion-button>
+    <ion-note class="demo-note">Demostración visual. No se guardan contraseñas ni se envían datos.</ion-note>
+  </main></ion-content
+>

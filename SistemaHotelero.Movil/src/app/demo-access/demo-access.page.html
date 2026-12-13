@@ -1,0 +1,36 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/login" text="Volver" /></ion-buttons
+    ><ion-title>Explorar demostración</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">HOTELHUB EN TU CELULAR</p>
+    <h1>Elige un recorrido.</h1>
+    <p>Revisa la experiencia de cada persona que usa la app.</p>
+    <ion-card
+      ><ion-card-content
+        ><h2>Huésped</h2>
+        <p>Reservas, pagos y servicio a la habitación.</p>
+        <ion-button expand="block" (click)="open('huesped')">Explorar como huésped</ion-button></ion-card-content
+      ></ion-card
+    >
+    <ion-card
+      ><ion-card-content
+        ><h2>Mesero</h2>
+        <p>Mesas, comandas y platos listos para servir.</p>
+        <ion-button expand="block" (click)="open('mesero')">Explorar como mesero</ion-button></ion-card-content
+      ></ion-card
+    >
+    <ion-card
+      ><ion-card-content
+        ><h2>Camarista</h2>
+        <p>Tareas del turno, limpieza e incidencias.</p>
+        <ion-button expand="block" (click)="open('camarista')">Explorar como camarista</ion-button></ion-card-content
+      ></ion-card
+    >
+    <p class="demo-note">
+      Roles y datos de muestra. Elegir un recorrido no autentica una cuenta ni autoriza operaciones reales.
+    </p>
+  </main></ion-content
+>

@@ -1,0 +1,67 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Reservas y pagos</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><div class="page-pad">
+    <h1>Detalle y pagos</h1>
+    <p class="demo-note">
+      Importes de demostración antes de impuestos. No introduzcas datos bancarios: aquí no se procesa dinero.
+    </p>
+    <p class="feedback" role="status">{{ message() }}</p>
+    @for (booking of visible(); track booking.id) {
+    <ion-card
+      ><ion-card-content
+        ><h2>{{ booking.id }} · {{ booking.status }}</h2>
+        <p>{{ booking.room.type }} · {{ booking.room.id }}</p>
+        <p>
+          {{ booking.start | date:'dd/MM/yyyy':'UTC' }} a {{ booking.end | date:'dd/MM/yyyy':'UTC' }} · {{
+          booking.guests }} adultos
+        </p>
+        <p>Subtotal: {{ demo.bookingTotal(booking.id) | currency:'USD' }}</p>
+        <strong>Saldo de prueba: {{ demo.balance(booking.id) | currency:'USD' }}</strong>
+        <h3>Pagos registrados</h3>
+        @for (payment of history(booking.id); track $index) {
+        <p>
+          {{ payment.date | date:'dd/MM/yyyy HH:mm' }} · {{ payment.method }} · {{ payment.amount | currency:'USD' }}
+        </p>
+        } @empty {
+        <p>Todavía no hay pagos registrados en esta reserva.</p>
+        } @if (demo.balance(booking.id) > 0 && booking.status === 'Confirmada') {
+        <details>
+          <summary>Simular un abono</summary>
+          <ion-input
+            label="Importe en USD"
+            labelPlacement="stacked"
+            type="number"
+            min="0.01"
+            step="0.01"
+            [max]="demo.balance(booking.id)"
+            [value]="amount()"
+            (ionInput)="amount.set(+$any($event.detail.value))"
+          />
+          <ion-select
+            label="Método de prueba"
+            labelPlacement="stacked"
+            [value]="method()"
+            (ionChange)="method.set($event.detail.value)"
+          >
+            @for (method of ['Tarjeta','Transferencia','Efectivo']; track method) {
+            <ion-select-option [value]="method">{{ method }}</ion-select-option> } </ion-select
+          ><ion-button expand="block" [disabled]="!demo.online()" (click)="pay(booking.id)"
+            >Registrar pago de prueba</ion-button
+          >
+        </details>
+        }
+      </ion-card-content></ion-card
+    >
+    } @empty {
+    <div class="empty-state">
+      <h2>Aún no tienes reservas</h2>
+      <p>El detalle y los pagos aparecerán después de reservar.</p>
+      <ion-button routerLink="/app/rooms">Buscar habitación</ion-button>
+    </div>
+    }
+  </div></ion-content
+>

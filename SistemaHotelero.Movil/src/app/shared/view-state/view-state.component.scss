@@ -1,0 +1,20 @@
+/* Reserva altura durante la carga para evitar saltos del contenido. */
+.skeleton-card {
+  min-height: 190px;
+  padding: 20px;
+  border: 1px solid #dce3d6;
+  border-radius: 16px;
+}
+ion-skeleton-text {
+  height: 18px;
+  margin-block: 12px;
+}
+.skeleton-heading {
+  width: 65%;
+  height: 26px;
+}
+.skeleton-button {
+  width: 48%;
+  height: 48px;
+  border-radius: 12px;
+}

@@ -1,0 +1,38 @@
+/* Cada mesa ofrece un enlace completo y un estado que no depende solo del color. */
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.table-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 8px;
+  padding: 16px;
+  min-width: 0;
+  border: 1px solid #cbd6c5;
+  border-radius: 16px;
+  color: #304b3d;
+  background: #fffefa;
+  text-decoration: none;
+}
+.table-tile strong {
+  font-size: 1.5rem;
+}
+.table-tile ion-badge {
+  white-space: normal;
+  text-align: left;
+}
+.needs-attention {
+  border: 2px solid #8c7447;
+  background: #fff5d9;
+}
+@media (max-width: 360px) {
+  .table-grid {
+    gap: 8px;
+  }
+  .table-tile {
+    padding: 12px;
+  }
+}
