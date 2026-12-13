@@ -1,0 +1,44 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Volver" /></ion-buttons
+    ><ion-title>Comandas del turno</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">ATENCIÓN DEL RESTAURANTE</p>
+    <h1>Comandas a mano.</h1>
+    <p class="feedback">
+      {{ work.ready() }} {{ work.ready() === 1 ? 'comanda lista' : 'comandas listas' }} para servir.
+    </p>
+    <ion-select
+      label="Mostrar"
+      labelPlacement="stacked"
+      interface="action-sheet"
+      [value]="selectedFilter()"
+      (ionChange)="filter.set($event.detail.value)"
+    >
+      @for (item of ['Activas','Listo','Confirmado','En preparación','Entregado','Cancelado','Todas']; track item) {
+      <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
+    >
+    @for (order of visible(); track order.id) {
+    <ion-card
+      ><ion-card-content
+        ><div class="between">
+          <h2>{{ order.tableId }}</h2>
+          <ion-badge [color]="order.status === 'Listo' ? 'warning' : 'primary'">{{ order.status }}</ion-badge>
+        </div>
+        <p>{{ order.id }} · {{ order.created | date:'HH:mm' }} · {{ work.total(order.lines) | currency:'USD' }}</p>
+        <ion-button expand="block" fill="outline" [routerLink]="['/app/waiter/orders',order.id]"
+          >Ver comanda</ion-button
+        ></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <div class="empty-state">
+      <h2>No hay comandas con este filtro</h2>
+      <p>Las comandas nuevas aparecerán aquí al enviarlas.</p>
+      <ion-button fill="outline" (click)="filter.set('Todas')">Ver todas</ion-button>
+    </div>
+    }
+  </main></ion-content
+>

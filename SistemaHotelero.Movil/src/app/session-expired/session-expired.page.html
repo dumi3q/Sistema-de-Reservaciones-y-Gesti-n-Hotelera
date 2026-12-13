@@ -1,0 +1,15 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/login" text="Volver" /></ion-buttons
+    ><ion-title>Sesión vencida</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <div class="success-mark" aria-hidden="true">↻</div>
+    <h1>Vuelve a entrar para continuar.</h1>
+    <p>La sesión de muestra ha vencido. Elige cómo quieres seguir.</p>
+    <ion-button expand="block" (click)="login()">Volver al acceso</ion-button
+    ><ion-button expand="block" fill="outline" (click)="guest()">Continuar como invitado</ion-button>
+    <p class="demo-note">Estado simulado para revisar el recorrido. No se han emitido ni almacenado tokens.</p>
+  </main></ion-content
+>

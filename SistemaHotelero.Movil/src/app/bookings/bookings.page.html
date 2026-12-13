@@ -1,0 +1,36 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Mis reservas</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><div class="page-pad">
+    <h1>Mis reservas</h1>
+    @for (booking of demo.bookings(); track booking.id) {
+    <ion-card
+      ><ion-card-content>
+        <div class="between">
+          <h2>{{ booking.room.id }}</h2>
+          <ion-badge [color]="booking.status === 'Confirmada' ? 'success' : 'medium'">{{ booking.status }}</ion-badge>
+        </div>
+        <p>{{ booking.id }} · {{ booking.room.type }}</p>
+        <p>{{ booking.start | date: 'dd/MM/yyyy' : 'UTC' }} → {{ booking.end | date: 'dd/MM/yyyy' : 'UTC' }}</p>
+        <p>{{ booking.guests }} adultos y {{ booking.children }} niños</p>
+        <ion-button fill="outline" [routerLink]="['/app/bookings', booking.id]">Ver detalle y pagos</ion-button>
+        @if (booking.status === 'Confirmada') {
+        <ion-button fill="outline" color="danger" [disabled]="!demo.online()" (click)="cancel(booking.id)"
+          >Cancelar reserva</ion-button
+        >
+        }
+      </ion-card-content></ion-card
+    >
+    } @empty {
+    <div class="empty-state">
+      <h2>Aún no tienes reservas</h2>
+      <p>Elige fechas y encuentra una habitación para tu próxima visita.</p>
+      <ion-button routerLink="/app/rooms">Buscar habitación</ion-button>
+    </div>
+    }
+  </div></ion-content
+>

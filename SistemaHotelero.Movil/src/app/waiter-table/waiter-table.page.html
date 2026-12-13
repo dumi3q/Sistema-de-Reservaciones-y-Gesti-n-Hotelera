@@ -1,0 +1,76 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Volver" /></ion-buttons
+    ><ion-title>Atender mesa</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    @if (table(); as table) {
+    <p class="eyebrow">{{ table.zone }} · {{ table.seats }} PLAZAS</p>
+    <h1>Mesa {{ table.id }}</h1>
+    <ion-badge [color]="work.tableColor(table.status)" role="status">{{ table.status }}</ion-badge>
+    <p class="feedback" role="status">{{ message() }}</p>
+    @if (table.status === 'Libre') {
+    <h2>Recibir comensales</h2>
+    <ion-select
+      label="Personas"
+      labelPlacement="stacked"
+      [value]="people()"
+      (ionChange)="people.set($event.detail.value)"
+    >
+      @for (count of [1,2,3,4,5,6]; track count) { @if (count <= table.seats) {
+      <ion-select-option [value]="count">{{ count }} personas</ion-select-option> } }</ion-select
+    >
+    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="act('seat')"
+      >Ocupar mesa de prueba</ion-button
+    >
+    } @else if (table.status === 'Sin atender') {
+    <p>{{ table.people }} personas esperan atención.</p>
+    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="act('attend')"
+      >Marcar como atendida</ion-button
+    >
+    } @else if (table.status === 'Por limpiar') {
+    <p>Verifica la limpieza antes de recibir nuevos comensales.</p>
+    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="act('clean')"
+      >Mesa limpia · Dejar libre</ion-button
+    >
+    } @else {
+    <p>{{ table.people }} personas en esta mesa.</p>
+    @if (table.status !== 'Cuenta solicitada') {
+    <ion-button expand="block" [routerLink]="['/app/waiter/tables',table.id,'order']">Tomar nuevo pedido</ion-button> }
+    }
+    <h2>Comandas de la mesa</h2>
+    @for (order of orders(); track order.id) {
+    <ion-card
+      ><ion-card-content
+        ><div class="between">
+          <strong>{{ order.id }}</strong
+          ><ion-badge [color]="order.status === 'Listo' ? 'warning' : 'primary'">{{ order.status }}</ion-badge>
+        </div>
+        <p>{{ order.lines.length }} platillos · {{ work.total(order.lines) | currency:'USD' }}</p>
+        <ion-button expand="block" fill="outline" [routerLink]="['/app/waiter/orders',order.id]"
+          >Abrir comanda</ion-button
+        ></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <p>Todavía no hay comandas en esta atención.</p>
+    } @if (orders().length) {
+    <div class="feedback">
+      <strong>Subtotal de consumos: {{ total() | currency:'USD' }}</strong>
+      <p>Importe de muestra antes de impuestos. El cobro corresponde a caja.</p>
+    </div>
+    } @if (table.status === 'Servida') {
+    <ion-button expand="block" fill="outline" [disabled]="!work.hotel.online()" (click)="act('bill')"
+      >Solicitar cuenta</ion-button
+    >
+    } @if (table.status === 'Cuenta solicitada') {
+    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="finish()"
+      >Cerrar atención de prueba</ion-button
+    >
+    } } @else {
+    <h1>Mesa no encontrada</h1>
+    <p>Revisa las mesas disponibles del turno.</p>
+    <ion-button routerLink="/app/waiter">Volver a mesas</ion-button> }
+  </main></ion-content
+>

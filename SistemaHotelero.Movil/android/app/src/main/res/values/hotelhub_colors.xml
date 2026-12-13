@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Colores del tema nativo alineados con la interfaz de HotelHub. -->
+    <color name="hotelhub_green">#304B3D</color>
+    <color name="hotelhub_cream">#F8F8F2</color>
+</resources>

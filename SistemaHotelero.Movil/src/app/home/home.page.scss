@@ -1,27 +1,78 @@
-#container {
-  text-align: center;
-
+.hero {
+  position: relative;
+  height: 235px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #304b3d;
+}
+.hero app-hotel-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-copy {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  inset: 0;
+  background: linear-gradient(transparent, #14291fe6);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: end;
+  padding: 16px;
+  color: white;
 }
-
-#container strong {
-  font-size: 20px;
-  line-height: 26px;
+.hero-copy span {
+  font-weight: 600;
 }
-
-#container p {
-  font-size: 16px;
-  line-height: 22px;
-
-  color: #8c8c8c;
-
+.shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.shortcuts ion-card {
   margin: 0;
 }
+.shortcuts strong {
+  display: block;
+}
+.tile-symbol {
+  display: block;
+  color: #8c7447;
+  font-size: 1.6875rem;
+}
+.dining-card {
+  margin: 16px 0;
+  background: #edeedf;
+}
 
-#container a {
+/* Enlaces nativos permiten usar teclado, lector de pantalla y el menú del navegador. */
+.shortcut {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #dce3d6;
+  background: #fffefa;
+  border-radius: 16px;
+  color: #304b3d;
   text-decoration: none;
+}
+.shortcut > span:last-child {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: #53634e;
+}
+@media (max-width: 360px) {
+  .shortcuts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Deja llegar los toques al botón de reintentar si la imagen no pudo cargarse. */
+.hero-copy {
+  pointer-events: none;
+}
+.hero-copy ion-button {
+  pointer-events: auto;
 }

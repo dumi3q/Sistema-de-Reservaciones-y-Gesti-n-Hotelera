@@ -1,0 +1,59 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Mesas del turno</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">RESTAURANTE · TURNO DE MUESTRA</p>
+    <h1>Mesas para atender</h1>
+    <div class="work-alerts">
+      <ion-button fill="outline" (click)="filter.set('Sin atender'); zone.set('Todas')"
+        >{{ work.unattended() }} mesas sin atender</ion-button
+      >
+      <ion-button routerLink="/app/waiter-orders" [queryParams]="{ filter: 'Listo' }"
+        >{{ work.ready() }} {{ work.ready() === 1 ? 'comanda lista' : 'comandas listas' }}</ion-button
+      >
+    </div>
+    <div class="two-fields">
+      <ion-select
+        label="Zona"
+        labelPlacement="stacked"
+        interface="action-sheet"
+        [value]="zone()"
+        (ionChange)="zone.set($event.detail.value)"
+      >
+        @for (item of ['Todas','Salón','Terraza','Piscina']; track item) {
+        <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
+      >
+      <ion-select
+        label="Estado"
+        labelPlacement="stacked"
+        interface="action-sheet"
+        [value]="filter()"
+        (ionChange)="filter.set($event.detail.value)"
+      >
+        @for (item of ['Todas','Libre','Sin atender','Tomar pedido','En preparación','Listo para
+        servir','Servida','Cuenta solicitada','Por limpiar']; track item) {
+        <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
+      >
+    </div>
+    <p role="status">{{ tables().length }} mesas en esta vista. Toca una para atenderla.</p>
+    <nav class="table-grid" aria-label="Mesas del restaurante">
+      @for (table of tables(); track table.id) {
+      <a
+        [routerLink]="['/app/waiter/tables',table.id]"
+        class="table-tile"
+        [class.needs-attention]="['Sin atender','Listo para servir'].includes(table.status)"
+      >
+        <strong>{{ table.id }}</strong><span>{{ table.zone }}</span
+        ><ion-badge [color]="work.tableColor(table.status)">{{ table.status }}</ion-badge
+        ><small>{{ table.people ? table.people + ' personas' : table.seats + ' plazas' }}</small></a
+      >
+      } @empty {
+      <p>No hay mesas con este filtro.</p>
+      <ion-button fill="clear" (click)="filter.set('Todas'); zone.set('Todas')">Mostrar todas</ion-button> }
+    </nav>
+    <p class="demo-note">Distribución y ocupación de muestra. Los cambios duran mientras esta app esté abierta.</p>
+  </main></ion-content
+>

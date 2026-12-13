@@ -1,0 +1,30 @@
+<ion-tabs>
+  <div slot="top">
+    @if (session.staff()) {
+    <div class="work-banner">Recorrido de muestra · {{ session.roleLabel() }}</div>
+    } @if (!demo.online()) {
+    <div class="offline-banner" role="alert">
+      Sin conexión. Puedes revisar lo abierto; los envíos y cambios del turno están pausados.
+    </div>
+    }
+  </div>
+  <ion-tab-bar slot="bottom" aria-label="Navegación principal" [style.--active-tab]="activeIndex()">
+    @for (item of navigation(); track item.id; let index = $index) {
+    <ion-tab-button
+      [tab]="item.id"
+      [href]="item.href"
+      [selected]="activeIndex() === index"
+      [class.is-current]="activeIndex() === index"
+      [attr.aria-current]="activeIndex() === index ? 'page' : null"
+    >
+      <ion-icon [name]="item.icon" aria-hidden="true" />
+      <ion-label>{{ item.label }}</ion-label>
+      @if (item.id === 'work-notifications' && work.unread()) {
+      <ion-badge [attr.aria-label]="work.unread() + ' avisos sin leer'"
+        >{{ work.unread() > 99 ? '99+' : work.unread() }}</ion-badge
+      >
+      }
+    </ion-tab-button>
+    }
+  </ion-tab-bar>
+</ion-tabs>

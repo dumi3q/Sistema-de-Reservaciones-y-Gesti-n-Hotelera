@@ -1,0 +1,17 @@
+@if (state() === 'loading') {
+  <section role="status" aria-live="polite" aria-busy="true">
+    <span class="sr-only">{{ title() }}</span>
+    <div aria-hidden="true" class="skeleton-card">
+      <ion-skeleton-text [animated]="true" class="skeleton-heading" />
+      <ion-skeleton-text [animated]="true" />
+      <ion-skeleton-text [animated]="true" />
+      <ion-skeleton-text [animated]="true" class="skeleton-button" />
+    </div>
+  </section>
+} @else {
+  <section class="empty-state" [attr.role]="state() === 'error' ? 'alert' : 'status'">
+    <h2>{{ title() }}</h2>
+    <p>{{ detail() }}</p>
+    <ion-button fill="outline" (click)="retry.emit()">{{ action() }}</ion-button>
+  </section>
+}

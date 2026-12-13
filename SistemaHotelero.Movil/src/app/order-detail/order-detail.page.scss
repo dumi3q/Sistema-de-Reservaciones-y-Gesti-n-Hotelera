@@ -1,0 +1,38 @@
+/* Texto y marcas distinguen las etapas sin depender únicamente del color. */
+.timeline {
+  list-style: none;
+  padding: 6px 0;
+}
+.timeline li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+}
+.step-number {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #e5e7dd;
+  color: #52614c;
+  flex-shrink: 0;
+}
+.timeline small {
+  display: block;
+  margin-top: 3px;
+  color: #53634e;
+}
+.reached .step-number {
+  background: #304b3d;
+  color: #fffefa;
+}
+[aria-current='step'] strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.order-line {
+  padding-block: 10px;
+  border-bottom: 1px solid #dce3d6;
+}

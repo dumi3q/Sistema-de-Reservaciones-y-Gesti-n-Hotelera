@@ -1,0 +1,101 @@
+<ion-header
+  ><ion-toolbar><ion-title>Mis tareas</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">TU TURNO</p>
+    <h1>¿Por dónde empezamos?</h1>
+    <div class="task-filters" role="group" aria-label="Filtrar las tareas del turno">
+      <button
+        type="button"
+        [class.chosen]="filter() === 'Activas'"
+        [attr.aria-pressed]="filter() === 'Activas'"
+        (click)="filter.set('Activas')"
+      >
+        <strong>{{ work.pendingTasks() }}</strong><span>Por terminar</span>
+      </button>
+      <button
+        type="button"
+        [class.chosen]="filter() === 'En curso'"
+        [attr.aria-pressed]="filter() === 'En curso'"
+        (click)="filter.set('En curso')"
+      >
+        <strong>{{ inProgress() }}</strong><span>En curso</span>
+      </button>
+      <button
+        type="button"
+        [class.chosen]="filter() === 'Completada'"
+        [attr.aria-pressed]="filter() === 'Completada'"
+        (click)="filter.set('Completada')"
+      >
+        <strong>{{ completed() }}</strong><span>Hechas</span>
+      </button>
+    </div>
+    @if (blocked()) {
+    <button type="button" class="attention-shortcut" (click)="filter.set('Con restricciones')">
+      {{ blocked() }} {{ blocked() === 1 ? 'habitación requiere' : 'habitaciones requieren' }} revisión de acceso · Ver
+    </button>
+    }
+    <ion-searchbar
+      aria-label="Buscar habitación de una tarea"
+      placeholder="Habitación: A-101"
+      [value]="search()"
+      (ionInput)="search.set($any($event.detail.value) || '')"
+    />
+    <details class="compact-filters">
+      <summary>Más filtros · {{ filter() === 'Activas' ? 'Sin terminar' : filter() }}</summary>
+      <ion-select
+        label="Mostrar tareas"
+        labelPlacement="stacked"
+        interface="action-sheet"
+        [value]="filter()"
+        (ionChange)="filter.set($event.detail.value)"
+      >
+        <ion-select-option value="Activas">Todas las pendientes</ion-select-option>
+        <ion-select-option value="Pendiente">Sin iniciar</ion-select-option>
+        <ion-select-option value="En curso">En curso</ion-select-option>
+        <ion-select-option value="Con restricciones">Con restricciones de acceso</ion-select-option>
+        <ion-select-option value="Bloqueada">Bloqueadas</ion-select-option>
+        <ion-select-option value="Completada">Completadas</ion-select-option>
+        <ion-select-option value="Todas">Todo el turno</ion-select-option>
+      </ion-select>
+    </details>
+    <p class="results-caption" role="status">{{ tasks().length }} tareas · Prioridad alta primero</p>
+    @for (task of tasks(); track task.id) {
+    <ion-card class="task-card"
+      ><ion-card-content>
+        <div class="between">
+          <h2>Habitación {{ task.room }}</h2>
+          @if (task.priority === 'Alta') { <ion-badge color="warning">Prioridad alta</ion-badge> }
+        </div>
+        <p class="task-kind">{{ task.type }}</p>
+        <div class="between task-meta">
+          <span>{{ task.status === 'Pendiente' ? 'Sin iniciar' : task.status }}</span>
+          <span>Antes de {{ task.due }}</span>
+        </div>
+        @if (task.privacy) {
+        <p class="access-warning">No molestar · Espera autorización para entrar</p>
+        } @else {
+        <p class="occupancy-note">
+          {{ task.occupancy === 'Ocupada' ? 'Hay huéspedes · Verifica permiso de entrada' : 'Sin huéspedes en la
+          habitación' }}
+        </p>
+        }
+        <ion-button
+          expand="block"
+          [fill]="task.status === 'En curso' ? 'solid' : 'outline'"
+          [routerLink]="['/app/housekeeping/tasks',task.id]"
+          >{{ task.status === 'En curso' ? 'Continuar tarea' : task.status === 'Completada' ? 'Ver tarea completada' :
+          'Ver tarea' }}</ion-button
+        >
+      </ion-card-content></ion-card
+    >
+    } @empty {
+    <div class="empty-state">
+      <h2>No hay tareas aquí</h2>
+      <p>Prueba otra habitación o vuelve a las tareas pendientes.</p>
+      <ion-button fill="outline" (click)="filter.set('Activas'); search.set('')">Ver tareas pendientes</ion-button>
+    </div>
+    }
+  </main></ion-content
+>

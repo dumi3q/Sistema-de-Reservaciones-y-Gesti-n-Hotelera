@@ -1,0 +1,95 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Carrito y pedidos</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><div class="page-pad">
+    <ion-button fill="clear" routerLink="/app/dining">Volver al menú</ion-button>
+    <h1>Tu pedido</h1>
+    <p class="feedback" role="status">{{ message() }}</p>
+    @for (item of demo.cart(); track item.id) {
+    <ion-card
+      ><ion-card-content
+        ><h2>{{ item.name }}</h2>
+        <div class="between">
+          <span>{{ item.price * item.quantity | currency: 'USD' }}</span>
+          <div class="quantity">
+            <ion-button fill="outline" [attr.aria-label]="'Quitar ' + item.name" (click)="demo.adjust(item.id, -1)"
+              >−</ion-button
+            ><strong>{{ item.quantity }}</strong
+            ><ion-button
+              fill="outline"
+              [disabled]="item.quantity >= 99"
+              [attr.aria-label]="'Agregar ' + item.name"
+              (click)="demo.adjust(item.id, 1)"
+              >+</ion-button
+            >
+          </div>
+        </div></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <p>Tu carrito está vacío. Agrega platillos desde servicio a la habitación.</p>
+    } @if (demo.cart().length) {
+    <h2>Subtotal {{ demo.cartTotal() | currency: 'USD' }}</h2>
+    <ion-note class="demo-note"
+      >Pedido de demostración. Selecciona una reserva de prueba con entrada hoy; la estadía real se validará al conectar
+      el sistema.</ion-note
+    >
+    @if (activeBookings().length) {
+    <ion-select
+      label="Entregar en"
+      labelPlacement="stacked"
+      [value]="bookingId() || activeBookings()[0].id"
+      (ionChange)="bookingId.set($event.detail.value)"
+    >
+      @for (booking of activeBookings(); track booking.id) {
+      <ion-select-option [value]="booking.id">{{ booking.room.id }} · {{ booking.id }}</ion-select-option> }
+    </ion-select>
+    } @else {
+    <p class="feedback">Para enviar el pedido necesitas una reserva de prueba que incluya el día de hoy.</p>
+    <ion-button fill="outline" routerLink="/app/rooms">Reservar una habitación</ion-button>
+    }
+    <ion-input
+      label="Hora deseada (opcional)"
+      labelPlacement="stacked"
+      type="time"
+      [value]="desired()"
+      (ionInput)="desired.set($any($event.detail.value) || '')"
+    />
+    <ion-textarea
+      label="Indicaciones o alergias (opcional)"
+      labelPlacement="stacked"
+      maxlength="300"
+      [counter]="true"
+      [value]="instructions()"
+      (ionInput)="instructions.set($any($event.detail.value) || '')"
+    />
+    <ion-button expand="block" [disabled]="!demo.online() || !activeBookings().length" (click)="send()"
+      >Enviar pedido de prueba</ion-button
+    >
+    }
+    <h2>Mis pedidos</h2>
+    @for (order of demo.orders(); track order.id) {
+    <ion-card
+      ><ion-card-content
+        ><div class="between"><strong>{{ order.id }}</strong><span>{{ order.status }}</span></div>
+        @for (line of order.lines; track line.name) {
+        <p>{{ line.quantity }} × {{ line.name }}</p>
+        }
+        <strong>{{ order.total | currency: 'USD' }}</strong>
+        <p>{{ order.desired ? 'Hora solicitada: ' + order.desired : 'Lo antes posible' }}</p>
+        @if (order.instructions) {
+        <p>Indicaciones: {{ order.instructions }}</p>
+        }
+        <p>Estado: {{ order.status }}. Consulta las etapas en el detalle del pedido.</p>
+        <ion-button expand="block" fill="outline" [routerLink]="['/app/orders', order.id]">Ver seguimiento</ion-button>
+      </ion-card-content></ion-card
+    >
+    } @empty {
+    <p>Tus pedidos aparecerán aquí al enviarlos.</p>
+    }
+  </div></ion-content
+>

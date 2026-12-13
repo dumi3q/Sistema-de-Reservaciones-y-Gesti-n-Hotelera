@@ -1,0 +1,252 @@
+<ion-header
+  ><ion-toolbar><ion-title>Reservar habitación</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><div class="page-pad">
+    <h1>Busca una habitación.</h1>
+    <ion-card class="filter-card"
+      ><ion-card-content>
+        <div class="two-fields">
+          <ion-input
+            label="Entrada"
+            labelPlacement="stacked"
+            type="date"
+            [min]="demo.today()"
+            [value]="start()"
+            (ionInput)="start.set($any($event.detail.value) || '')"
+          />
+          <ion-input
+            label="Salida"
+            labelPlacement="stacked"
+            type="date"
+            [min]="demo.today()"
+            [value]="end()"
+            (ionInput)="end.set($any($event.detail.value) || '')"
+          />
+        </div>
+        <ion-select
+          label="Adultos"
+          labelPlacement="stacked"
+          interface="action-sheet"
+          [value]="guests()"
+          (ionChange)="guests.set($event.detail.value)"
+        >
+          @for (count of [1,2,3,4]; track count) {
+          <ion-select-option [value]="count">{{ count }} {{ count === 1 ? 'adulto' : 'adultos' }}</ion-select-option> }
+        </ion-select>
+        <ion-select
+          label="Niños"
+          labelPlacement="stacked"
+          interface="action-sheet"
+          [value]="children()"
+          (ionChange)="children.set($event.detail.value)"
+        >
+          @for (count of [0,1,2]; track count) {
+          <ion-select-option [value]="count">{{ count }} niños</ion-select-option> }
+        </ion-select>
+        <details>
+          <summary>Más filtros: tipo y precio</summary>
+          <ion-select
+            label="Tipo de habitación"
+            labelPlacement="stacked"
+            [value]="type()"
+            (ionChange)="type.set($event.detail.value)"
+          >
+            @for (item of ['Todas','Simple','Doble Estándar','Familiar','Suite Ejecutiva','Suite Presidencial']; track
+            item) {
+            <ion-select-option [value]="item">{{ item }}</ion-select-option> }
+          </ion-select>
+          <ion-input
+            label="Máximo por noche (USD)"
+            labelPlacement="stacked"
+            type="number"
+            min="1"
+            [value]="maxPrice()"
+            (ionInput)="maxPrice.set(+$any($event.detail.value))"
+          />
+          <ion-select
+            label="Amenidades"
+            labelPlacement="stacked"
+            [value]="balcony()"
+            (ionChange)="balcony.set($event.detail.value)"
+          >
+            <ion-select-option [value]="false">Cualquier habitación</ion-select-option
+            ><ion-select-option [value]="true">Con balcón</ion-select-option>
+          </ion-select>
+          <p>Wi-Fi, aire acondicionado y baño privado incluidos en todas.</p>
+        </details>
+        <ion-button expand="block" [disabled]="loading()" (click)="search()">Consultar disponibilidad</ion-button>
+        <p class="feedback" role="status">{{ message() }}</p>
+        @if (pending()) {
+        <p class="demo-note" role="status">
+          Cambiaste los filtros. Toca Consultar disponibilidad para actualizar las opciones.
+        </p>
+        }
+      </ion-card-content></ion-card
+    >
+    @if (loading()) { <app-view-state state="loading" title="Buscando habitaciones" /> } @if (error()) {
+    <app-view-state state="error" title="Revisa tu búsqueda" [detail]="error()" (retry)="search()" /> } @if (success())
+    {
+    <div class="feedback" role="status">
+      {{ success() }} <ion-button size="small" routerLink="/app/bookings">Ver mis reservas</ion-button>
+    </div>
+    } @if (!loading()) {
+    <div class="two-fields">
+      <ion-select
+        label="Edificio"
+        labelPlacement="stacked"
+        interface="action-sheet"
+        [value]="building()"
+        (ionChange)="building.set($event.detail.value); floor.set(1)"
+      >
+        @for (item of buildings; track item) {
+        <ion-select-option [value]="item">{{ item }} · {{ count(item) }} disponibles</ion-select-option> }
+      </ion-select>
+      <ion-select
+        label="Piso"
+        labelPlacement="stacked"
+        interface="action-sheet"
+        [value]="floor()"
+        (ionChange)="floor.set($event.detail.value)"
+      >
+        @for (item of floors; track item) {
+        <ion-select-option [value]="item">Piso {{ item }} · {{ floorCount(item) }} disponibles</ion-select-option> }
+      </ion-select>
+    </div>
+    <h2>Edificio {{ building() }} · Piso {{ floor() }}</h2>
+    @for (room of visible(); track room.id) {
+    <ion-card class="room-card"
+      ><ion-card-content>
+        <div class="between">
+          <strong>{{ room.type }}</strong
+          ><ion-badge [color]="available(room) ? 'success' : 'medium'"
+            >{{ available(room) ? 'Disponible' : room.maintenance ? 'Mantenimiento' : 'Sin disponibilidad' }}</ion-badge
+          >
+        </div>
+        <p>{{ room.id }} · {{ room.adults }} adultos y {{ room.children }} niños · Wi-Fi y aire acondicionado</p>
+        <div class="between">
+          <strong>{{ room.price | currency: 'USD' }} <small>/ noche</small></strong
+          ><ion-button fill="outline" size="small" [disabled]="!available(room)" (click)="open(room)"
+            >Ver habitación</ion-button
+          >
+        </div>
+      </ion-card-content></ion-card
+    >
+    } }
+  </div>
+  <ion-modal [isOpen]="!!selected()" (didDismiss)="selected.set(null)" [breakpoints]="[0, 1]" [initialBreakpoint]="1">
+    <ng-template>
+      <ion-header
+        ><ion-toolbar
+          ><ion-title>Tu reservación</ion-title
+          ><ion-buttons slot="end"
+            ><ion-button (click)="selected.set(null)">Cerrar</ion-button></ion-buttons
+          ></ion-toolbar
+        ></ion-header
+      >
+      <ion-content>
+        @if (selected(); as room) {
+        <div class="page-pad">
+          <p class="eyebrow">HABITACIÓN {{ room.id }} · {{ stage() === 'room' ? 'PASO 1 DE 2' : 'PASO 2 DE 2' }}</p>
+          @if (stage() === 'room') {
+          <app-hotel-image
+            class="room-photo"
+            [src]="'assets/images/room-' + gallery() + '.svg'"
+            [alt]="['Zona de descanso, ilustración','Rincón de lectura, ilustración','Baño privado, ilustración'][gallery()-1]"
+          />
+          <div class="gallery-controls" role="group" aria-label="Vistas de referencia de la habitación">
+            @for (photo of [1,2,3]; track photo) {
+            <ion-button
+              size="small"
+              [fill]="gallery() === photo ? 'solid' : 'outline'"
+              [attr.aria-pressed]="gallery() === photo"
+              [attr.aria-label]="'Ver ilustración ' + photo"
+              (click)="gallery.set(photo)"
+              >{{ photo }}</ion-button
+            >
+            }
+          </div>
+          <p class="demo-note">Ilustraciones de referencia. Las fotografías reales se incorporarán al catálogo.</p>
+          <h1>{{ room.type }}</h1>
+          <p>{{ room.description }}</p>
+          <p>Capacidad: hasta {{ room.adults }} adultos y {{ room.children }} niños.</p>
+          <h2>Lo que incluye</h2>
+          <ul class="amenities">
+            @for (amenity of room.amenities; track amenity) {
+            <li>{{ amenity }}</li>
+            }
+          </ul>
+
+          } @else {
+          <h1>Revisa tu reserva.</h1>
+          <ion-card
+            ><ion-card-content>
+              <h2>{{ room.type }} · {{ room.id }}</h2>
+              <p>Entrada {{ applied().start }} · Salida {{ applied().end }}</p>
+              <p>{{ applied().guests }} adultos · {{ applied().children }} niños · {{ nights() }} noches</p>
+              <div class="between">
+                <span>{{ nights() }} noches × {{ room.price | currency:'USD' }}</span
+                ><strong>{{ room.price * nights() | currency:'USD' }}</strong>
+              </div>
+              <p class="demo-note">
+                Subtotal de alojamiento. Impuestos y cargos adicionales se calcularán con las tarifas reales; no se
+                realiza ningún cobro.
+              </p>
+            </ion-card-content></ion-card
+          >
+          <form (ngSubmit)="reserve()" novalidate>
+            <ion-input
+              name="guestName"
+              label="Nombre del titular"
+              labelPlacement="stacked"
+              autocomplete="name"
+              maxlength="100"
+              [(ngModel)]="guestName"
+            />
+            <ion-input
+              name="guestEmail"
+              label="Correo de contacto"
+              labelPlacement="stacked"
+              type="email"
+              autocomplete="email"
+              maxlength="150"
+              [(ngModel)]="guestEmail"
+              [errorText]="formError()"
+              [class.ion-invalid]="!!formError()"
+              [class.ion-touched]="!!formError()"
+            />
+            <ion-input
+              name="note"
+              label="Preferencias de estancia (opcional)"
+              labelPlacement="stacked"
+              maxlength="300"
+              [(ngModel)]="note"
+            />
+            <p class="field-error" role="alert">{{ formError() }}</p>
+            <ion-note class="demo-note"
+              >Reserva de demostración. Se conserva solo mientras esta aplicación esté abierta.</ion-note
+            >
+          </form>
+          <ion-button fill="clear" expand="block" (click)="stage.set('room')">Volver a la habitación</ion-button>
+          }
+        </div>
+        }
+      </ion-content>
+      <ion-footer
+        ><ion-toolbar>
+          <div class="modal-actions">
+            @if (stage() === 'room') {
+            <ion-button expand="block" (click)="stage.set('guests')">Continuar con huéspedes</ion-button>
+            } @else { @if (formError()) {
+            <p class="field-error" role="alert">{{ formError() }}</p>
+            }
+            <ion-button expand="block" [disabled]="!demo.online()" (click)="reserve()"
+              >Confirmar reserva de prueba</ion-button
+            >
+            }
+          </div>
+        </ion-toolbar></ion-footer
+      >
+    </ng-template>
+  </ion-modal>
+</ion-content>

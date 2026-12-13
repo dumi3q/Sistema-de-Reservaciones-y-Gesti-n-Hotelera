@@ -1,0 +1,61 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter-orders" text="Volver" /></ion-buttons
+    ><ion-title>Detalle de comanda</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    @if (order(); as order) {
+    <p class="eyebrow">MESA {{ order.tableId }}</p>
+    <h1>{{ order.id }}</h1>
+    <ion-badge [color]="order.status === 'Listo' ? 'warning' : 'primary'" role="status">{{ order.status }}</ion-badge>
+    <p class="feedback" role="status">{{ message() }}</p>
+    <p>Creada {{ order.created | date:'dd/MM/yyyy HH:mm' }}</p>
+    <ion-card
+      ><ion-card-content>
+        @for (line of order.lines; track line.dishId) {
+        <div class="between order-line">
+          <strong>{{ line.quantity }} × {{ line.name }}</strong
+          ><span>{{ line.price * line.quantity | currency:'USD' }}</span>
+        </div>
+        } @if (order.note) {
+        <p><strong>Indicaciones:</strong> {{ order.note }}</p>
+        }
+        <h2>Subtotal {{ work.total(order.lines) | currency:'USD' }}</h2></ion-card-content
+      ></ion-card
+    >
+    @if (order.status === 'Listo') {
+    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="confirm('deliver')"
+      >Confirmar entrega en mesa {{ order.tableId }}</ion-button
+    >
+    } @if (order.status === 'Confirmado') {
+    <ion-button
+      expand="block"
+      fill="outline"
+      color="danger"
+      [disabled]="!work.hotel.online()"
+      (click)="confirm('cancel')"
+      >Cancelar comanda</ion-button
+    >
+    } @if (['Confirmado','En preparación'].includes(order.status)) {
+    <details class="demo-controls">
+      <summary>Probar aviso de cocina</summary>
+      <p>Simula el avance para revisar la vista. No avisa a una cocina real.</p>
+      <ion-button
+        expand="block"
+        fill="outline"
+        [disabled]="!work.hotel.online()"
+        (click)="act(order.status === 'Confirmado' ? 'prepare' : 'ready')"
+        >{{ order.status === 'Confirmado' ? 'Simular preparación' : 'Simular platos listos' }}</ion-button
+      >
+    </details>
+    }
+    <ion-button expand="block" fill="clear" [routerLink]="['/app/waiter/tables',order.tableId]"
+      >Volver a la mesa</ion-button
+    >
+    } @else {
+    <h1>Comanda no encontrada</h1>
+    <p>Puede haber terminado la atención de esa mesa.</p>
+    <ion-button routerLink="/app/waiter-orders">Ver comandas del turno</ion-button> }
+  </main></ion-content
+>

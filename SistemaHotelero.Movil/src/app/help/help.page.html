@@ -1,0 +1,68 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Ayuda</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    <p class="eyebrow">A TU LADO</p>
+    <h1>Tu estadía, más fácil.</h1>
+    <p>Encuentra cada opción sin dar vueltas.</p>
+    <details open>
+      <summary>¿Cómo reservo una habitación?</summary>
+      <p>
+        En Reservar, elige fechas y huéspedes. Consulta disponibilidad, selecciona edificio y piso, y abre la
+        habitación. Revisa sus amenidades, completa el titular y confirma. La encontrarás en Mis reservas.
+      </p>
+      <ion-button fill="outline" routerLink="/app/rooms">Buscar habitación</ion-button>
+    </details>
+    <details>
+      <summary>¿Dónde está mi carrito?</summary>
+      <p>
+        En Comer, cambia a A la habitación. El botón Ver carrito aparece al pie del menú. También puedes entrar desde
+        Inicio → Mis pedidos.
+      </p>
+      <ion-button fill="outline" routerLink="/app/cart">Abrir carrito y pedidos</ion-button>
+    </details>
+    <details>
+      <summary>¿Cómo consulto mi pedido?</summary>
+      <p>
+        En Carrito y pedidos, abre Ver seguimiento. Allí aparecen las etapas, las indicaciones y el importe. Puedes
+        cancelar antes de empezar la preparación.
+      </p>
+    </details>
+    <details>
+      <summary>¿Dónde veo los pagos?</summary>
+      <p>
+        Abre una reserva y toca Consultar pagos. Verás los abonos registrados y el saldo. Los importes de esta
+        demostración no representan cobros reales.
+      </p>
+      <ion-button fill="outline" routerLink="/app/payments">Consultar pagos de prueba</ion-button>
+    </details>
+    <details>
+      <summary>¿Qué ocurre si pierdo la conexión?</summary>
+      <p>
+        Un aviso te indicará que estás sin conexión. Puedes consultar la información de esta sesión que ya esté abierta;
+        los envíos se reactivan al reconectarte. Esta versión no garantiza abrir la app por primera vez sin internet.
+      </p>
+    </details>
+    <details>
+      <summary>¿Puedo ampliar las letras?</summary>
+      <p>
+        Sí. La interfaz respeta el tamaño de texto del dispositivo y permite ampliar la página desde el navegador.
+        También reduce las animaciones si tienes activada esa preferencia.
+      </p>
+    </details>
+    <details>
+      <summary>¿Cómo reviso las vistas de trabajo?</summary>
+      <p>
+        Desde Mi cuenta puedes cambiar el recorrido de muestra. Meseros tiene mesas, comandas y avisos; Camaristas tiene
+        tareas, habitaciones y checklist. Estos recorridos no conceden permisos reales.
+      </p>
+      <ion-button fill="outline" routerLink="/demo-access">Explorar roles de muestra</ion-button>
+    </details>
+    <ion-button expand="block" routerLink="/app/requests">Pedir ayuda a recepción</ion-button>
+    <p class="demo-note">Todo el recorrido es de demostración. Las solicitudes todavía no se envían al hotel.</p>
+  </main></ion-content
+>

@@ -1,0 +1,50 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>Solicitar ayuda</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><div class="page-pad">
+    <h1>Estamos para ayudarte.</h1>
+    <p class="demo-note">
+      Formulario de prueba. La habitación y el equipo responsable se validarán al conectar la API.
+    </p>
+    <ion-select
+      label="¿Qué necesitas?"
+      labelPlacement="stacked"
+      placeholder="Elige un servicio"
+      interface="action-sheet"
+      [value]="type()"
+      (ionChange)="type.set($event.detail.value)"
+    >
+      @for (item of types; track item) { <ion-select-option [value]="item">{{ item }}</ion-select-option> }
+    </ion-select>
+    <ion-textarea
+      label="Cuéntanos el detalle"
+      labelPlacement="stacked"
+      placeholder="Por ejemplo, dos toallas adicionales"
+      [autoGrow]="true"
+      maxlength="300"
+      [counter]="true"
+      [value]="detail()"
+      (ionInput)="detail.set($any($event.detail.value) || '')"
+    />
+    <ion-button expand="block" [disabled]="!demo.online()" (click)="submit()">Enviar solicitud de prueba</ion-button>
+    <p class="feedback" role="status">{{ message() }}</p>
+    <h2>Mis solicitudes</h2>
+    @for (item of demo.requests(); track item.id) {
+    <ion-card
+      ><ion-card-content
+        ><div class="between">
+          <strong>{{ item.type }}</strong><ion-badge color="warning">{{ item.status }}</ion-badge>
+        </div>
+        <p>{{ item.detail }}</p>
+        <small>{{ item.id }}</small></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <p>Aquí podrás seguir tus solicitudes.</p>
+    }
+  </div></ion-content
+>

@@ -1,0 +1,29 @@
+/* La galería mantiene su tamaño para no desplazar el formulario al cambiar de imagen. */
+.room-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 600 / 380;
+  object-fit: cover;
+  border-radius: 16px;
+  background: #eaece0;
+}
+.gallery-controls {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+.amenities {
+  padding-left: 22px;
+  line-height: 1.8;
+}
+.room-card strong {
+  font-size: 1.0625rem;
+}
+
+/* Mantiene la acción principal disponible aunque la ficha necesite desplazarse. */
+.modal-actions {
+  padding: 6px 16px;
+  max-width: 700px;
+  margin: auto;
+}

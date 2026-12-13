@@ -1,0 +1,44 @@
+/* Mantiene una caja estable mientras se carga la imagen o se recupera de un error. */
+:host {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 380;
+  overflow: hidden;
+  background: #e3e8dc;
+  border-radius: 16px;
+}
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.image-ready {
+  opacity: 1;
+}
+.image-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 12px;
+  text-align: center;
+}
+.image-status:has(ion-skeleton-text) {
+  display: block;
+  padding: 0;
+}
+ion-skeleton-text {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.image-error {
+  color: #304b3d;
+  background: #e3e8dc;
+}
+.image-error p {
+  margin: 0;
+}
