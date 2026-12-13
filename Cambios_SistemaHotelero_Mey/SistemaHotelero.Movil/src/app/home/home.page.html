@@ -1,0 +1,81 @@
+<ion-header>
+  <ion-toolbar><ion-title>HotelHub</ion-title></ion-toolbar>
+</ion-header>
+<ion-content>
+  <main class="contenido">
+    @if (mensaje()) {
+    <p role="status">{{ mensaje() }}</p>
+    } @if (sesion(); as usuarioActual) {
+    <header>
+      <h1>Hola, {{ usuarioActual.nombreUsuario }}</h1>
+      <ion-button fill="clear" [disabled]="ocupado()" (click)="cerrar()">Cerrar sesión</ion-button>
+    </header>
+    @if (perfil()?.clienteId) {
+    <section aria-labelledby="saldo">
+      <h2 id="saldo">Cuenta de consumo</h2>
+      <p>Saldo {{ (cuenta()?.saldo ?? 0) | currency: 'CRC' }}</p>
+      <ion-button fill="outline" [disabled]="ocupado()" (click)="actualizar()">Actualizar</ion-button>
+    </section>
+    <section aria-labelledby="menu">
+      <h2 id="menu">Menú</h2>
+      @for (item of menu(); track item.id) {
+      <article>
+        <div>
+          <h3>{{ item.nombre }}</h3>
+          @if (item.descripcion) {
+          <p>{{ item.descripcion }}</p>
+          }
+          <strong>{{ item.precio | currency: 'CRC' }}</strong>
+        </div>
+        @if (item.disponible) {
+        <label
+          >Cantidad
+          <input
+            #cantidad
+            type="number"
+            min="0"
+            max="32767"
+            step="1"
+            [value]="cantidades()[item.id] ?? 0"
+            [disabled]="ocupado()"
+            (input)="cambiarCantidad(item.id, cantidad.value)"
+          />
+        </label>
+        } @else {
+        <span>Agotado</span>
+        }
+      </article>
+      } @empty { @if (!ocupado()) {
+      <p>No hay platillos en el menú.</p>
+      } }
+      <ion-button [disabled]="ocupado() || !detalles().length" (click)="crearPedido()">Pedir para llevar</ion-button>
+    </section>
+    <section aria-labelledby="pedidos">
+      <h2 id="pedidos">Mis pedidos</h2>
+      @for (pedido of pedidos(); track pedido.id) {
+      <article>
+        <span>Pedido {{ pedido.id }} · {{ estados[pedido.estadoPedido] }}</span>
+        <strong>{{ pedido.total | currency: 'CRC' }}</strong>
+      </article>
+      } @empty { @if (!ocupado()) {
+      <p>Todavía no tenés pedidos.</p>
+      } }
+    </section>
+    } @else if (perfil()) {
+    <p>Iniciá sesión con una cuenta de huésped para ver el menú y tus pedidos.</p>
+    } } @else {
+    <h1>Iniciar sesión</h1>
+    <form (ngSubmit)="ingresar()">
+      <label
+        >Nombre de usuario
+        <input type="text" name="usuario" autocomplete="username" [(ngModel)]="usuario" required />
+      </label>
+      <label
+        >Contraseña
+        <input type="password" name="contrasena" autocomplete="current-password" [(ngModel)]="contrasena" required />
+      </label>
+      <ion-button type="submit" [disabled]="ocupado() || !usuario.trim() || !contrasena">Ingresar</ion-button>
+    </form>
+    }
+  </main>
+</ion-content>

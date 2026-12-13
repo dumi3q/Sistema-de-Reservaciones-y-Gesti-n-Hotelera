@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.Utilitarios;
-using System.Security.Claims;
+using SistemaHotelero.API.Controllers.Servicios;
 
 namespace SistemaHotelero.API.Extensiones;
 
@@ -22,23 +22,8 @@ public static class RespuestaHttpExtensiones
         };
     }
 
-    // Id del usuario autenticado (claim del JWT). Mientras no exista el login,
-    // en Development se usa Desarrollo:UsuarioPruebaId de appsettings.Development.json
     public static int? ObtenerUsuarioId(this ControllerBase controlador)
-    {
-        var valor = controlador.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                    ?? controlador.User.FindFirstValue("sub");
-
-        if (int.TryParse(valor, out var id))
-            return id;
-
-        var entorno = controlador.HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
-        if (!entorno.IsDevelopment())
-            return null;
-
-        var configuracion = controlador.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        return configuracion.GetValue<int?>("Desarrollo:UsuarioPruebaId");
-    }
+        => AccesoOperaciones.ObtenerUsuarioId(controlador.User);
 
     public static IActionResult SinUsuario(this ControllerBase controlador)
         => controlador.Unauthorized(Respuesta<object>.Fail("No se identificó al usuario.", CodigosRespuesta.NoPermitido));

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
@@ -9,6 +11,7 @@ namespace SistemaHotelero.API.Controllers;
 // Temporadas y recargos de fin de semana
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = PermisosHospedaje.Habitaciones)]
 public class ReglaTarifaController : ControllerBase
 {
     private readonly IReglaTarifaLN _reglaLN;

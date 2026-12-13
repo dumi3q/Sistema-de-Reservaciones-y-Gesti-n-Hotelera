@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.InterfazLN;
@@ -6,6 +8,7 @@ namespace SistemaHotelero.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize(Policy = PermisosHospedaje.Estadias)]
 public class EstadiaController : ControllerBase
 {
     private readonly IEstadiaLN _estadiaLN;

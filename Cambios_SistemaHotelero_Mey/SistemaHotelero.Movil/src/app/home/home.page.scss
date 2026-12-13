@@ -1,0 +1,48 @@
+.contenido {
+  margin-inline: auto;
+  max-width: 40rem;
+  padding: 1.25rem;
+}
+
+header,
+article {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+section {
+  margin-block: 1.5rem;
+}
+
+article {
+  border-bottom: 1px solid var(--ion-color-light-shade);
+  padding-block: .75rem;
+}
+
+article h3 {
+  margin-block: 0 .35rem;
+}
+
+form {
+  display: grid;
+  gap: .9rem;
+}
+
+label {
+  display: grid;
+  gap: .3rem;
+}
+
+input {
+  background: var(--ion-background-color);
+  border: 1px solid var(--ion-color-medium);
+  border-radius: .4rem;
+  color: var(--ion-text-color);
+  padding: .65rem;
+}
+
+input[type='number'] {
+  width: 5rem;
+}

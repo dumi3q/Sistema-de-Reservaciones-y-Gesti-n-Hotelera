@@ -1,0 +1,281 @@
+<section class="page" aria-labelledby="cash-title" [attr.aria-busy]="cargando()">
+  <header class="page-heading">
+    <div>
+      <h1 id="cash-title">Caja</h1>
+      <p>Consultá cuentas, registrá pagos y revisá comprobantes.</p>
+    </div>
+  </header>
+  @if (!sesion()) {
+    <a class="action primary" routerLink="/login">Iniciar sesión</a>
+  } @else if (sesion()?.esAdministrador) {
+    <div class="cash-tabs" role="group" aria-label="Vista de Caja">
+      <button
+        class="action secondary"
+        type="button"
+        [attr.aria-pressed]="tab() === 'cuentas'"
+        (click)="tab.set('cuentas')"
+      >
+        Cuentas
+      </button>
+      <button
+        class="action secondary"
+        type="button"
+        [attr.aria-pressed]="tab() === 'comprobantes'"
+        (click)="tab.set('comprobantes')"
+      >
+        Comprobantes recientes
+      </button>
+      <button
+        class="action secondary"
+        type="button"
+        [attr.aria-pressed]="tab() === 'facturas'"
+        (click)="tab.set('facturas')"
+      >
+        Facturas recientes
+      </button>
+    </div>
+    @if (cargando()) {
+      <p role="status">Cargando caja…</p>
+    }
+    <div class="work-grid">
+      <section class="reception-panel work-pane" aria-label="Listado de caja">
+        @if (tab() === 'cuentas') {
+          <div class="work-heading">
+            <label class="field"
+              >Buscar por cuenta o huésped
+              <input #search type="search" [value]="query()" (input)="query.set(search.value)" />
+            </label>
+          </div>
+          <div class="work-scroll">
+            @for (item of filtradas(); track item.id) {
+              <button
+                class="work-choice"
+                type="button"
+                [attr.aria-pressed]="seleccion() === item.id"
+                (click)="seleccionar(item.id)"
+              >
+                <span
+                  ><strong>Cuenta {{ item.id }}</strong
+                  ><small>{{ item.huesped }}</small></span
+                >
+                <strong>{{ saldo(item) | currency: 'CRC' }}</strong>
+              </button>
+            } @empty {
+              @if (!cargando()) {
+                <p class="empty">No hay cuentas abiertas para esta búsqueda.</p>
+              }
+            }
+          </div>
+        } @else if (tab() === 'comprobantes') {
+          <div class="work-scroll">
+            @for (pago of datos().pagos; track pago.id) {
+              <button class="work-choice" type="button" (click)="verPago(pago)">
+                <span
+                  ><strong>Pago {{ pago.id }}</strong
+                  ><small>Cuenta {{ pago.cuentaId }}</small></span
+                >
+                <strong>{{ pago.monto | currency: 'CRC' }}</strong>
+              </button>
+            } @empty {
+              <p class="empty">No hay pagos registrados.</p>
+            }
+          </div>
+        } @else {
+          <div class="work-scroll">
+            @for (item of datos().facturas; track item.id) {
+              <button class="work-choice" type="button" (click)="verFactura(item.id)">
+                <span
+                  ><strong>{{ item.numero }}</strong
+                  ><small>Cuenta {{ item.cuentaId }}</small></span
+                >
+                <strong>{{ item.total | currency: 'CRC' }}</strong>
+              </button>
+            } @empty {
+              <p class="empty">No hay facturas emitidas.</p>
+            }
+          </div>
+        }
+      </section>
+      <section class="reception-panel work-pane" aria-label="Detalle de caja">
+        @if (tab() === 'cuentas') {
+          @if (cuenta(); as item) {
+            <div class="work-heading">
+              <h2>Cuenta {{ item.id }}</h2>
+              <p>{{ item.huesped }}</p>
+            </div>
+            <div class="work-scroll">
+              @for (cargo of cargos(); track cargo.id) {
+                <div class="line-item">
+                  <span>{{ cargo.concepto }}</span
+                  ><strong>{{ cargo.total | currency: 'CRC' }}</strong>
+                </div>
+              }
+            </div>
+            <div class="work-footer">
+              <p class="work-total">
+                Saldo <strong>{{ saldo(item) | currency: 'CRC' }}</strong>
+              </p>
+              @if (saldo(item) > 0) {
+                <div class="cash-actions">
+                  @if (item.tipo === 2) {
+                    <button class="action secondary" type="button" (click)="abrir(item, 'cargo')">
+                      Cargar a habitación
+                    </button>
+                  }
+                  <button class="action primary" type="button" (click)="abrir(item, 'pago')">
+                    Registrar pago
+                  </button>
+                </div>
+              } @else if (item.tipo === 2 && item.totalCargos > 0 && saldo(item) === 0) {
+                <button
+                  class="action primary"
+                  type="button"
+                  [disabled]="guardando()"
+                  (click)="emitirFactura(item)"
+                >
+                  Emitir factura
+                </button>
+              }
+            </div>
+          }
+        } @else if (tab() === 'facturas') {
+          @if (factura(); as detalle) {
+            <div class="work-heading">
+              <h2>{{ detalle.numero }}</h2>
+              <p>{{ detalle.nombreReceptor }} · {{ detalle.fechaEmisionUtc | date: 'medium' }}</p>
+            </div>
+            <div class="work-scroll">
+              @for (linea of detalle.detalles; track linea.cargoCuentaId) {
+                <div class="line-item">
+                  <span>{{ linea.descripcion }}</span
+                  ><strong>{{ linea.total | currency: 'CRC' }}</strong>
+                </div>
+              }
+            </div>
+            <div class="work-footer">
+              <p>Subtotal {{ detalle.subtotal | currency: 'CRC' }}</p>
+              <p>Descuento {{ detalle.descuento | currency: 'CRC' }}</p>
+              <p>Impuestos {{ detalle.impuestos | currency: 'CRC' }}</p>
+              <p class="work-total">
+                Total <strong>{{ detalle.total | currency: 'CRC' }}</strong>
+              </p>
+            </div>
+          } @else {
+            <p class="empty">Seleccioná una factura para ver sus cargos e impuestos.</p>
+          }
+        } @else if (comprobante(); as pago) {
+          <div class="work-heading">
+            <h2>Comprobante {{ pago.numero }}</h2>
+            <p>
+              Cuenta {{ pago.cuentaId }} · {{ metodos[pago.metodoPago] }} ·
+              {{ pago.fechaPagoUtc | date: 'medium' }}
+            </p>
+          </div>
+          <div class="work-footer">
+            <p>Monto registrado {{ pago.monto | currency: 'CRC' }}</p>
+            <p>Reversos {{ pago.totalReversos | currency: 'CRC' }}</p>
+            <p class="work-total">
+              Total aplicado <strong>{{ pago.montoNeto | currency: 'CRC' }}</strong>
+            </p>
+          </div>
+        } @else {
+          <p class="empty">Seleccioná un pago para ver su comprobante.</p>
+        }
+      </section>
+    </div>
+  } @else {
+    <p>Tu usuario no tiene permiso para operar la caja.</p>
+  }
+  @if (mensaje()) {
+    <p class="notice operation-message" role="status">{{ mensaje() }}</p>
+  }
+</section>
+
+<dialog
+  #operacionDialogo
+  aria-labelledby="operacion-titulo"
+  (cancel)="guardando() && $event.preventDefault()"
+  (close)="cuentaOperacion.set(null)"
+>
+  @if (cuentaOperacion(); as item) {
+    <h2 id="operacion-titulo">
+      {{ operacion() === 'pago' ? 'Registrar pago' : 'Cargar a habitación' }}
+    </h2>
+    <p>Cuenta {{ item.id }} · {{ saldo(item) | currency: 'CRC' }}</p>
+    @if (operacion() === 'pago') {
+      <label class="field"
+        >Monto
+        <input
+          #importe
+          type="text"
+          inputmode="decimal"
+          [value]="monto()"
+          [disabled]="guardando()"
+          (input)="monto.set(importe.value)"
+        />
+      </label>
+      <label class="field"
+        >Método de pago
+        <select
+          #medio
+          [value]="metodo()"
+          [disabled]="guardando()"
+          (change)="metodo.set(+medio.value)"
+        >
+          @for (id of [1, 2, 3]; track id) {
+            <option [value]="id">{{ metodos[id] }}</option>
+          }
+        </select>
+      </label>
+      @if (metodo() !== 1) {
+        <label class="field"
+          >Referencia
+          <input
+            #ref
+            [value]="referencia()"
+            [disabled]="guardando()"
+            (input)="referencia.set(ref.value)"
+          />
+        </label>
+      }
+    } @else if (estadiasCliente().length) {
+      <label class="field"
+        >Habitación de destino
+        <select
+          #destino
+          [value]="estadia()"
+          [disabled]="guardando()"
+          (change)="estadia.set(+destino.value)"
+        >
+          <option value="0">Seleccioná la habitación</option>
+          @for (opcion of estadiasCliente(); track opcion.id) {
+            <option [value]="opcion.id">Habitación {{ opcion.habitacion }}</option>
+          }
+        </select>
+      </label>
+    } @else {
+      <p>El cliente no tiene una estadía activa con cuenta abierta.</p>
+    }
+    @if (errorOperacion()) {
+      <p role="alert">{{ errorOperacion() }}</p>
+    }
+    <div class="cash-actions dialog-actions">
+      <button
+        class="action secondary"
+        type="button"
+        [disabled]="guardando()"
+        (click)="operacionDialogo.close()"
+      >
+        Volver
+      </button>
+      <button
+        class="action primary"
+        type="button"
+        [disabled]="guardando() || (operacion() === 'cargo' && !estadia())"
+        (click)="confirmar()"
+      >
+        Confirmar
+      </button>
+    </div>
+  }
+</dialog>

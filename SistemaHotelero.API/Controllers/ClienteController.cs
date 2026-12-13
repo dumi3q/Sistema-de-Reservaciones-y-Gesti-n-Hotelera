@@ -1,4 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SistemaHotelero.AccesoDatos.Contexto;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
 using SistemaHotelero.Dominio.EntidadesTipadas;
@@ -8,16 +12,11 @@ namespace SistemaHotelero.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class ClienteController : ControllerBase
+[Authorize]
+public class ClienteController(IClienteLN _clienteLN, HotelContext db, IAuthorizationService autorizacion) : ControllerBase
 {
-    private readonly IClienteLN _clienteLN;
-
-    public ClienteController(IClienteLN clienteLN)
-    {
-        _clienteLN = clienteLN;
-    }
-
     // GET api/Cliente/Listar?texto=perez&activo=true
+    [Authorize(Policy = PermisosHospedaje.Clientes)]
     [HttpGet("Listar")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Listar(string? texto = null, bool? activo = null)
@@ -25,13 +24,24 @@ public class ClienteController : ControllerBase
 
     [HttpGet("Obtener/{id:int}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Obtener(int id)
-        => this.Responder(await _clienteLN.ObtenerAsync(new TCliente { Id = id }));
+    public async Task<IActionResult> Obtener(int id, CancellationToken cancellationToken)
+    {
+        var puedeGestionar = (await autorizacion.AuthorizeAsync(User, null, PermisosHospedaje.Clientes)).Succeeded;
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (!puedeGestionar && !await db.Clientes.AnyAsync(cliente => cliente.Id == id && cliente.Activo
+                && db.Usuarios.Any(usuario => usuario.Id == usuarioId
+                    && usuario.PersonaId == cliente.PersonaId), cancellationToken))
+            return Forbid();
 
+        return this.Responder(await _clienteLN.ObtenerAsync(new TCliente { Id = id }));
+    }
+
+    [Authorize(Policy = PermisosHospedaje.Clientes)]
     [HttpPost("Crear")]
     public async Task<IActionResult> Crear([FromBody] TCliente datos)
         => this.Responder(await _clienteLN.CrearAsync(datos));
 
+    [Authorize(Policy = PermisosHospedaje.Clientes)]
     [HttpPut("Modificar/{id:int}")]
     public async Task<IActionResult> Modificar(int id, [FromBody] TCliente datos)
     {
@@ -40,6 +50,7 @@ public class ClienteController : ControllerBase
     }
 
     // Borrado lógico
+    [Authorize(Policy = PermisosHospedaje.Clientes)]
     [HttpPatch("CambiarActivo/{id:int}")]
     public async Task<IActionResult> CambiarActivo(int id, [FromBody] clsCambioActivo datos)
         => this.Responder(await _clienteLN.CambiarActivoAsync(new TCliente { Id = id, Activo = datos.Activo }));

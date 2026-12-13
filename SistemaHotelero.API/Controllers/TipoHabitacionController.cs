@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using SistemaHotelero.API.Controllers.Servicios;
 using Microsoft.AspNetCore.Mvc;
 using SistemaHotelero.API.Extensiones;
 using SistemaHotelero.Dominio.Clases;
@@ -27,10 +29,12 @@ public class TipoHabitacionController : ControllerBase
     public async Task<IActionResult> Obtener(int id)
         => this.Responder(await _tipoLN.ObtenerAsync(new TTipoHabitacion { Id = id }));
 
+    [Authorize(Policy = PermisosHospedaje.Habitaciones)]
     [HttpPost("Crear")]
     public async Task<IActionResult> Crear([FromBody] TTipoHabitacion datos)
         => this.Responder(await _tipoLN.CrearAsync(datos));
 
+    [Authorize(Policy = PermisosHospedaje.Habitaciones)]
     [HttpPut("Modificar/{id:int}")]
     public async Task<IActionResult> Modificar(int id, [FromBody] TTipoHabitacion datos)
     {
@@ -38,6 +42,7 @@ public class TipoHabitacionController : ControllerBase
         return this.Responder(await _tipoLN.ModificarAsync(datos));
     }
 
+    [Authorize(Policy = PermisosHospedaje.Habitaciones)]
     [HttpPatch("CambiarActivo/{id:int}")]
     public async Task<IActionResult> CambiarActivo(int id, [FromBody] clsCambioActivo datos)
         => this.Responder(await _tipoLN.CambiarActivoAsync(new TTipoHabitacion { Id = id, Activo = datos.Activo }));
