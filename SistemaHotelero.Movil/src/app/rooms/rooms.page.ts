@@ -1,7 +1,8 @@
 import { CurrencyPipe } from '@angular/common';
+import type { OnInit } from '@angular/core';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   IonHeader,
   IonToolbar,
@@ -20,8 +21,13 @@ import {
   IonNote,
 } from '@ionic/angular';
 
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { hotelDay } from '../../../../ContratosFrontend/hospedaje.models';
+import type { HotelQuote } from '../../../../ContratosFrontend/hospedaje.models';
+import { catalogPhotos, referenceRoomPhotos } from '../../../../ContratosFrontend/room-photos';
+import { AuthSessionService } from '../core/auth/auth-session.service';
+import { HospedajeApiService } from '../core/hospedaje/hospedaje-api.service';
 import type { MobileRoom } from '../core/hotel-mobile.service';
-import { HotelMobileService } from '../core/hotel-mobile.service';
 import { HotelImageComponent } from '../shared/hotel-image/hotel-image.component';
 import { ViewStateComponent } from '../shared/view-state/view-state.component';
 
@@ -53,32 +59,45 @@ import { ViewStateComponent } from '../shared/view-state/view-state.component';
   templateUrl: './rooms.page.html',
   styleUrl: './rooms.page.scss',
 })
-export class RoomsPage {
-  readonly demo = inject(HotelMobileService);
+export class RoomsPage implements OnInit {
+  readonly today = hotelDay;
+  private readonly route = inject(ActivatedRoute);
+
+  /** Lee la ruta vigente porque Ionic puede reutilizar esta página después del login. */
+  private get params() {
+    return this.route.snapshot.queryParamMap;
+  }
+  private readonly api = inject(HospedajeApiService);
+  private readonly auth = inject(AuthSessionService);
+  readonly rooms = signal<MobileRoom[]>([]);
+  private readonly catalogLoaded = signal(false);
+  private readonly availableIds = signal<Set<number>>(new Set());
+  readonly quote = signal<HotelQuote | null>(null);
+  readonly saving = signal(false);
   private readonly modal = viewChild(IonModal);
   private readonly router = inject(Router);
-  readonly start = signal(this.demo.today());
-  readonly end = signal(this.demo.today(2));
+  readonly start = signal(this.params.get('entrada') ?? hotelDay());
+  readonly end = signal(this.params.get('salida') ?? hotelDay(2));
   readonly type = signal('Todas');
-  readonly maxPrice = signal(300);
-  readonly children = signal(0);
+  readonly maxPrice = signal(1000);
+  readonly children = signal(Number(this.params.get('ninos') ?? 0));
   readonly balcony = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly gallery = signal(1);
   readonly stage = signal<'room' | 'guests'>('room');
   readonly formError = signal('');
-  guestName = this.demo.profile().name === 'Invitado' ? '' : this.demo.profile().name;
-  guestEmail = this.demo.profile().email;
+  guestName = this.auth.fullName();
+  guestEmail = this.auth.profile()?.emailContacto ?? this.auth.profile()?.email ?? '';
   note = '';
-  readonly guests = signal(1);
+  readonly guests = signal(Number(this.params.get('adultos') ?? 1));
   readonly applied = signal({
     start: this.start(),
     end: this.end(),
     guests: 1,
     children: 0,
     type: 'Todas',
-    maxPrice: 300,
+    maxPrice: 1000,
     balcony: false,
   });
   readonly building = signal('A');
@@ -86,10 +105,14 @@ export class RoomsPage {
   readonly selected = signal<MobileRoom | null>(null);
   readonly message = signal('');
   readonly success = signal('');
-  readonly floors = [1, 2, 3, 4, 5, 6];
-  readonly buildings = ['A', 'B', 'C', 'D'];
+  readonly floors = computed(() =>
+    Array.from({ length: this.buildingFloors().get(this.building()) ?? 0 }, (_, i) => i + 1),
+  );
+  private readonly buildingFloors = signal(new Map<string, number>());
+  readonly buildings = signal<string[]>([]);
+  readonly types = computed(() => ['Todas', ...new Set(this.rooms().map((room) => room.type))]);
   readonly visible = computed(() =>
-    this.demo.rooms.filter((room) => room.building === this.building() && room.floor === this.floor()),
+    this.rooms().filter((room) => room.building === this.building() && room.floor === this.floor()),
   );
   readonly pending = computed(
     () =>
@@ -103,14 +126,111 @@ export class RoomsPage {
   );
   readonly nights = computed(() => (Date.parse(this.applied().end) - Date.parse(this.applied().start)) / 86400000);
 
+  /** Carga edificios y pisos reales; el buscador nunca usa el inventario de demostración. */
+  async ngOnInit(): Promise<void> {
+    this.loading.set(true);
+    try {
+      const catalog = await this.api.catalog();
+      this.catalogLoaded.set(true);
+      this.buildings.set(catalog.edificios.map((e) => e.codigo));
+      this.buildingFloors.set(new Map(catalog.edificios.map((e) => [e.codigo, e.cantidadPisos])));
+      this.rooms.set(
+        catalog.habitaciones.map((h) => ({
+          id: String(h.id),
+          building: h.edificioCodigo,
+          floor: h.piso,
+          type: h.tipo,
+          adults: h.adultos,
+          children: h.ninos,
+          amenities: h.amenidades,
+          description: h.descripcion,
+          price: h.precioBase,
+          maintenance: false,
+          photos: catalogPhotos(h.fotos).length
+            ? catalogPhotos(h.fotos)
+            : referenceRoomPhotos(h.tipo, h.amenidades, 'assets/images/'),
+          photosAreIllustrative: catalogPhotos(h.fotos).length === 0,
+        })),
+      );
+      this.building.set(catalog.edificios[0]?.codigo ?? '');
+      await this.search();
+      const restored = this.rooms().find((room) => room.id === this.params.get('habitacion'));
+      if (restored && this.available(restored)) this.open(restored);
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Refresca disponibilidad y recupera la selección cuando Ionic reutiliza la página. */
+  async ionViewWillEnter(): Promise<void> {
+    if (!this.catalogLoaded() || this.loading()) return;
+    this.quote.set(null);
+    const params = this.params;
+    if (params.has('entrada')) this.start.set(params.get('entrada')!);
+    if (params.has('salida')) this.end.set(params.get('salida')!);
+    if (params.has('adultos')) this.guests.set(Number(params.get('adultos')));
+    if (params.has('ninos')) this.children.set(Number(params.get('ninos')));
+    await this.search();
+    const restored = this.rooms().find((room) => room.id === params.get('habitacion'));
+    if (restored && this.available(restored)) this.open(restored);
+  }
+
+  /** Obtiene una cotización vinculada al huésped antes de permitir crear la reserva. */
+  async review(): Promise<void> {
+    const room = this.selected();
+    if (!room || this.saving()) return;
+    if (!this.auth.authenticated()) {
+      await this.modal()?.dismiss();
+      this.selected.set(null);
+      const selection = this.applied();
+      const query = new URLSearchParams({
+        habitacion: room.id,
+        entrada: selection.start,
+        salida: selection.end,
+        adultos: String(selection.guests),
+        ninos: String(selection.children),
+      });
+      await this.router.navigate(['/login'], { queryParams: { returnUrl: '/app/rooms?' + query } });
+      return;
+    }
+    this.saving.set(true);
+    this.formError.set('');
+    this.quote.set(null);
+    try {
+      this.quote.set(await this.api.quote(this.api.request(Number(room.id), this.applied(), this.note)));
+      this.guestName = this.auth.fullName();
+      this.guestEmail = this.auth.profile()?.emailContacto ?? this.auth.profile()?.email ?? '';
+      this.stage.set('guests');
+    } catch (error) {
+      this.formError.set(apiFailure(error).message);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Reintenta también el catálogo cuando la primera conexión falló. */
+  async retry(): Promise<void> {
+    if (this.catalogLoaded()) await this.search();
+    else await this.ngOnInit();
+  }
+
+  /** Genera los controles para las fotos reales o las fotografías sintéticas de referencia. */
+  photoNumbers(room: MobileRoom): number[] {
+    return Array.from({ length: room.photos?.length || 1 }, (_, index) => index + 1);
+  }
+
   /** Comprueba una habitación contra los filtros de la última búsqueda aplicada. */
   available(room: MobileRoom): boolean {
     const selection = this.applied();
     return (
+      !this.loading() &&
+      !this.pending() &&
       (selection.type === 'Todas' || room.type === selection.type) &&
       room.price <= selection.maxPrice &&
       (!selection.balcony || room.amenities.includes('Balcón')) &&
-      this.demo.available(room, selection.start, selection.end, selection.guests, selection.children)
+      this.availableIds().has(Number(room.id))
     );
   }
 
@@ -118,18 +238,30 @@ export class RoomsPage {
   async search(): Promise<void> {
     this.error.set('');
     this.message.set('');
-    if (!this.demo.validDates(this.start(), this.end()) || !Number.isFinite(this.maxPrice()) || this.maxPrice() <= 0) {
+    if (
+      this.start() < hotelDay() ||
+      !Number.isFinite(Date.parse(this.start())) ||
+      !Number.isFinite(Date.parse(this.end())) ||
+      this.end() <= this.start() ||
+      !Number.isFinite(this.maxPrice()) ||
+      this.maxPrice() <= 0
+    ) {
       this.error.set('Elige fechas válidas desde hoy y un precio mayor que cero.');
-      return;
-    }
-    if (!this.demo.online()) {
-      this.error.set('No hay conexión. Conservamos la última búsqueda para que puedas consultarla.');
       return;
     }
     this.loading.set(true);
     try {
-      // Cede un cuadro al navegador para pintar el skeleton antes de preparar el catálogo local.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const results = await this.api.search({
+        start: this.start(),
+        end: this.end(),
+        guests: this.guests(),
+        children: this.children(),
+      });
+      this.availableIds.set(new Set(results.map((h) => h.habitacionId)));
+      const prices = new Map(results.map((h) => [h.habitacionId, h.precioPromedioNoche]));
+      this.rooms.update((rooms) =>
+        rooms.map((room) => ({ ...room, price: prices.get(Number(room.id)) ?? room.price })),
+      );
       this.applied.set({
         start: this.start(),
         end: this.end(),
@@ -139,7 +271,8 @@ export class RoomsPage {
         maxPrice: this.maxPrice(),
         balcony: this.balcony(),
       });
-      const rooms = this.demo.rooms.filter((room) => this.available(room));
+      this.loading.set(false);
+      const rooms = this.rooms().filter((room) => this.available(room));
       if (rooms.length) {
         this.building.set(rooms[0].building);
         this.floor.set(rooms[0].floor);
@@ -149,8 +282,9 @@ export class RoomsPage {
           ? rooms.length + ' habitaciones disponibles. Te mostramos el primer piso con opciones.'
           : 'No hay habitaciones con estos filtros. Prueba otras fechas, tipo o capacidad.',
       );
-    } catch {
-      this.error.set('No pudimos preparar las habitaciones. Vuelve a intentarlo.');
+    } catch (error) {
+      this.availableIds.set(new Set());
+      this.error.set(apiFailure(error).message);
     } finally {
       this.loading.set(false);
     }
@@ -158,7 +292,7 @@ export class RoomsPage {
 
   /** Cuenta las habitaciones del piso para mostrar opciones antes de seleccionarlo. */
   floorCount(floor: number): number {
-    return this.demo.rooms.filter(
+    return this.rooms().filter(
       (room) => room.building === this.building() && room.floor === floor && this.available(room),
     ).length;
   }
@@ -174,37 +308,24 @@ export class RoomsPage {
 
   /** Cuenta la disponibilidad del edificio para mostrarla en el selector. */
   count(building: string): number {
-    return this.demo.rooms.filter((room) => room.building === building && this.available(room)).length;
+    return this.rooms().filter((room) => room.building === building && this.available(room)).length;
   }
 
-  /** Confirma una reserva ficticia y muestra su código sin realizar un cobro. */
+  /** Crea una reserva pendiente de pago; la API evita solapamientos y calcula el anticipo. */
   async reserve(): Promise<void> {
     const room = this.selected();
-    if (!room) {
-      return;
-    }
-    if (this.guestName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.guestEmail.trim())) {
-      this.formError.set('Escribe el nombre del titular y un correo válido.');
-      return;
-    }
-    const selection = this.applied();
-    const id = this.demo.reserve(
-      room,
-      selection.start,
-      selection.end,
-      selection.guests,
-      selection.children,
-      this.guestName.trim(),
-      this.guestEmail.trim(),
-      this.note.trim(),
-    );
-    this.success.set(id ? 'Reserva de prueba confirmada · ' + id : 'La habitación ya no está disponible.');
-    if (id) {
-      this.formError.set('');
-      // Cierra la capa de Ionic antes de navegar para no dejar un modal encima de la ficha.
+    if (!room || !this.quote() || this.saving()) return;
+    this.saving.set(true);
+    this.formError.set('');
+    try {
+      const reservation = await this.api.create(this.api.request(Number(room.id), this.applied(), this.note));
       await this.modal()?.dismiss();
       this.selected.set(null);
-      await this.router.navigate(['/app/bookings', id]);
+      await this.router.navigate(['/app/payments'], { queryParams: { booking: reservation.id } });
+    } catch (error) {
+      this.formError.set(apiFailure(error).message);
+    } finally {
+      this.saving.set(false);
     }
   }
 }

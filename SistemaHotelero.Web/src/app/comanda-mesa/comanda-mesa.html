@@ -1,0 +1,157 @@
+<section class="page" aria-labelledby="command-title" [attr.aria-busy]="loading()">
+  <header class="page-heading">
+    <div>
+      <h1 id="command-title">
+        {{ table() ? 'Comanda · Mesa ' + table()!.numero : 'Comanda de mesa' }}
+      </h1>
+      <p>Visita #{{ reservationId }}. El borrador es independiente del carrito del huésped.</p>
+    </div>
+    <a class="action secondary" routerLink="/explorar/restaurante">Volver al salón</a>
+  </header>
+  @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p role="alert" class="error-message">{{ error() }}</p>
+  }
+  @if (uncertain()) {
+    <section class="confirmation" role="alert">
+      <p>
+        La respuesta del envío no llegó. Revisá los pedidos de la visita antes de preparar otra
+        comanda.
+      </p>
+      <button class="action secondary" (click)="load()" [disabled]="loading()">
+        Actualizar pedidos</button
+      ><button class="action secondary" [disabled]="loading()" (click)="clear()">
+        Ya revisé, descartar borrador
+      </button>
+    </section>
+  }
+  @if (loading()) {
+    <app-skeleton [height]="180" />
+  } @else if (!table()) {
+    <section class="reception-panel">
+      <h2>No hay una visita activa para esta reserva</h2>
+      <p>Registrá su llegada desde la agenda o revisá si otro trabajador ya finalizó la visita.</p>
+      <a routerLink="/explorar/restaurante/reservas">Abrir agenda</a>
+    </section>
+  } @else {
+    <div class="reception-layout">
+      <section class="reception-panel">
+        <h2>Platillos</h2>
+        <p>{{ table()!.clienteNombre }} · {{ table()!.personas }} personas</p>
+        <label class="field"
+          >Buscar platillo<input [ngModel]="query()" (ngModelChange)="query.set($event)"
+        /></label>
+        @for (dish of dishes(); track dish.id) {
+          <article class="dish">
+            <div>
+              <strong>{{ dish.nombre }}</strong>
+              <p>
+                {{ dish.precio | currency: 'USD' }} antes de impuestos ·
+                {{ dish.disponible ? 'Disponible' : 'Agotado' }}
+              </p>
+            </div>
+            <div class="reception-actions">
+              <button
+                class="action secondary"
+                [attr.aria-label]="'Quitar ' + dish.nombre"
+                [disabled]="busy() || uncertain() || !quantities()[dish.id]"
+                (click)="adjust(dish, -1)"
+              >
+                −</button
+              ><strong>{{ quantities()[dish.id] || 0 }}</strong
+              ><button
+                class="action secondary"
+                [attr.aria-label]="'Agregar ' + dish.nombre"
+                [disabled]="
+                  busy() || uncertain() || !dish.disponible || quantities()[dish.id] >= 99
+                "
+                (click)="adjust(dish, 1)"
+              >
+                +
+              </button>
+            </div>
+            @if (quantities()[dish.id]) {
+              <label class="field"
+                >Indicaciones para {{ dish.nombre
+                }}<input
+                  maxlength="300"
+                  [ngModel]="lineNotes()[dish.id] || ''"
+                  (ngModelChange)="note(dish.id, $event)"
+                  [disabled]="busy() || uncertain()"
+              /></label>
+            }
+          </article>
+        }
+      </section>
+      <section class="reception-panel">
+        <h2>Confirmar comanda</h2>
+        <p>{{ details().length }} platillos seleccionados</p>
+        <label class="field"
+          >Indicaciones generales<textarea
+            maxlength="500"
+            [ngModel]="notes()"
+            (ngModelChange)="notes.set($event)"
+            [disabled]="busy() || uncertain()"
+          ></textarea>
+        </label>
+        @if (quote(); as quote) {
+          <div class="confirmation">
+            <p>Subtotal: {{ quote.subtotal | currency: 'USD' }}</p>
+            <p>Impuestos: {{ quote.impuestos | currency: 'USD' }}</p>
+            <p>
+              Total: <strong>{{ quote.total | currency: 'USD' }}</strong>
+            </p>
+            <p>Confirmá la mesa y los platillos antes de enviar a cocina.</p>
+          </div>
+          <button class="action primary" [disabled]="busy() || uncertain()" (click)="submit()">
+            {{ busy() ? 'Enviando…' : 'Confirmar y enviar comanda' }}
+          </button>
+        } @else {
+          <button
+            class="action primary"
+            [disabled]="busy() || uncertain() || !details().length || unavailable()"
+            (click)="price()"
+          >
+            {{ busy() ? 'Consultando…' : 'Calcular total' }}
+          </button>
+        }
+        <h2>Pedidos de esta visita</h2>
+        <button class="action secondary" [disabled]="busy()" (click)="load()">
+          Actualizar visita
+        </button>
+        @for (order of orders(); track order.id) {
+          <article class="dish">
+            <strong>Pedido #{{ order.id }} · {{ states[order.estadoPedido] }}</strong>
+            <p>{{ order.total | currency: 'USD' }}</p>
+            <a
+              class="action secondary"
+              routerLink="/explorar/restaurante/pedidos"
+              [queryParams]="{ pedido: order.id, reserva: reservationId }"
+              >Gestionar preparación y entrega</a
+            >
+          </article>
+        } @empty {
+          <p>Todavía no hay pedidos.</p>
+        }
+        <nav class="reception-pages" aria-label="Pedidos de esta visita">
+          <button
+            class="action secondary"
+            [disabled]="page() === 1 || busy()"
+            (click)="paginate(-1)"
+          >
+            Anterior</button
+          ><span>Página {{ page() }}</span
+          ><button
+            class="action secondary"
+            [disabled]="orders().length < 20 || busy()"
+            (click)="paginate(1)"
+          >
+            Siguiente
+          </button>
+        </nav>
+      </section>
+    </div>
+  }
+</section>

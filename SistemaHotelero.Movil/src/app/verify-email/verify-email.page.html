@@ -1,0 +1,42 @@
+<ion-header
+  ><ion-toolbar><ion-title>Verificar correo</ion-title></ion-toolbar></ion-header
+>
+<ion-content
+  ><main class="page-pad verification">
+    <h1>Confirmá tu correo</h1>
+    <p role="status" aria-live="polite">{{ message() }}</p>
+    @if (!done()) {
+    <form (ngSubmit)="verify()">
+      <ion-input
+        name="email"
+        label="Correo de tu cuenta"
+        labelPlacement="stacked"
+        type="email"
+        autocomplete="email"
+        maxlength="150"
+        [(ngModel)]="email"
+        [disabled]="busy()"
+      />
+      <ion-input
+        name="code"
+        label="Código de seis dígitos"
+        labelPlacement="stacked"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        [(ngModel)]="code"
+        [disabled]="busy()"
+      />
+      <ion-button type="submit" expand="block" [disabled]="busy()"
+        >{{ busy() ? 'Procesando…' : 'Verificar correo' }}</ion-button
+      >
+    </form>
+    <ion-button expand="block" fill="outline" (click)="resend()" [disabled]="busy() || seconds() > 0"
+      >{{ seconds() ? 'Reenviar en ' + seconds() + ' s' : 'Reenviar código' }}</ion-button
+    >
+    }
+    <ion-button expand="block" fill="clear" routerLink="/login" [queryParams]="{ returnUrl: returnUrl }"
+      >Volver al acceso</ion-button
+    >
+  </main></ion-content
+>

@@ -1,177 +1,228 @@
-import { CurrencyPipe, DatePipe, PercentPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { CajaDemoService } from '../core/demo/caja-demo.service';
-import { DashboardDemoService } from '../core/demo/dashboard-demo.service';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import { validStayDates } from '../core/demo/reservation-selection';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import type {
+  BookingReport,
+  FinancialReport,
+  OccupancyReport,
+  ReportRange,
+  RestaurantReport,
+} from '../../../../ContratosFrontend/informacion.models';
+import {
+  downloadCsv,
+  hotelToday,
+  shiftDate,
+  validReportRange,
+} from '../../../../ContratosFrontend/informacion.models';
+import type {
+  InventoryBuilding,
+  InventoryType,
+} from '../../../../ContratosFrontend/inventario.models';
+import { InformacionApiService } from '../core/informacion/informacion-api.service';
+import { InformacionStateService } from '../core/informacion/informacion-state.service';
+import { InventarioApiService } from '../core/inventario/inventario-api.service';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Resume ocupación, reservas y cobros por período. Combina HotelDemoService y CajaDemoService y
- * ofrece exportación e impresión.
- */
+/** Consulta reportes del servidor y exporta solamente el resultado confirmado con su período aplicado. */
 @Component({
   selector: 'app-reportes',
-  imports: [CurrencyPipe, DatePipe, PercentPipe, Skeleton],
+  imports: [CurrencyPipe, DatePipe, Skeleton],
+  providers: [InformacionStateService],
   templateUrl: './reportes.html',
   styleUrls: [
     '../shared/explorer.css',
     '../shared/recepcion.css',
     '../shared/administracion.css',
+    '../shared/inventario-admin.css',
     './reportes.css',
   ],
 })
 export class Reportes {
-  private readonly hotel = inject(HotelDemoService);
-  private readonly caja = inject(CajaDemoService);
-  readonly referenceDate = inject(DashboardDemoService).referenceDate;
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly start = signal(this.referenceDate);
-  readonly end = signal(this.nextDay(this.referenceDate));
-  readonly range = signal({ start: this.start(), end: this.end() });
-
-  /** Reservas cuyas fechas cruzan el período seleccionado. */
-  readonly reservations = computed(() => {
-    const { start, end } = this.range();
-    return this.hotel.reservations().filter((item) => item.start < end && item.end > start);
-  });
-
-  /** Reservas del período que no están canceladas. */
-  readonly active = computed(() =>
-    this.reservations().filter((item) => item.status !== 'Cancelada'),
+  readonly state = inject(InformacionStateService);
+  private readonly api = inject(InformacionApiService);
+  private readonly inventory = inject(InventarioApiService);
+  readonly start = signal(hotelToday());
+  readonly end = signal(shiftDate(this.start(), 1));
+  readonly building = signal('');
+  readonly type = signal('');
+  readonly tab = signal('Ocupación');
+  readonly tabs = computed(() =>
+    this.state.administrator()
+      ? ['Ocupación', 'Reservaciones', 'Finanzas', 'Restaurante']
+      : ['Ocupación', 'Reservaciones'],
   );
-
-  /** Cantidad de reservas canceladas que cruzan el período. */
-  readonly cancelled = computed(() => this.reservations().length - this.active().length);
-
-  /** Desglose diario de habitaciones, movimientos programados y cobros. */
-  readonly daily = computed(() => {
-    const { start, end } = this.range();
-    const rooms = this.hotel.rooms.filter((room) => !room.maintenance);
-    const reservations = this.hotel.reservations().filter((item) => item.status !== 'Cancelada');
-    const rows = [];
-    for (let date = start; date < end; date = this.nextDay(date)) {
-      const tomorrow = this.nextDay(date);
-      const used = rooms.filter((room) => !this.hotel.isAvailable(room, date, tomorrow, 1)).length;
-      rows.push({
-        date,
-        used,
-        capacity: rooms.length,
-        arrivals: reservations.filter((item) => item.start === date).length,
-        departures: reservations.filter((item) => item.end === date).length,
-        collected:
-          this.receipts()
-            .filter((receipt) => receipt.date === date)
-            .reduce((sum, receipt) => sum + receipt.totalCents, 0) / 100,
+  readonly buildings = signal<InventoryBuilding[]>([]);
+  readonly types = signal<InventoryType[]>([]);
+  readonly applied = signal<ReportRange | null>(null);
+  readonly appliedBuilding = computed(
+    () => this.buildings().find((b) => b.id === this.applied()?.edificioId)?.nombre ?? 'Todos',
+  );
+  readonly appliedType = computed(
+    () => this.types().find((t) => t.id === this.applied()?.tipoHabitacionId)?.nombre ?? 'Todos',
+  );
+  readonly occupancy = signal<OccupancyReport | null>(null);
+  readonly bookings = signal<BookingReport | null>(null);
+  readonly financial = signal<FinancialReport | null>(null);
+  readonly restaurant = signal<RestaurantReport | null>(null);
+  readonly paymentNames = ['', 'Efectivo', 'Tarjeta', 'Transferencia'];
+  readonly orderNames = [
+    '',
+    'Pendiente',
+    'Confirmado',
+    'En preparación',
+    'Listo',
+    'En entrega',
+    'Entregado',
+    'Cancelado',
+  ];
+  constructor() {
+    effect(() => {
+      this.state.identity();
+      untracked(() => {
+        this.clear();
+        this.buildings.set([]);
+        this.types.set([]);
+        this.applied.set(null);
+        void this.load();
       });
-    }
-    return rows;
-  });
-
-  /** Ocupación prevista calculada a partir de las noches operativas del período. */
-  readonly occupancy = computed(() => {
-    const used = this.daily().reduce((sum, row) => sum + row.used, 0);
-    const capacity = this.daily().reduce((sum, row) => sum + row.capacity, 0);
-    return { used, capacity, rate: capacity ? used / capacity : 0 };
-  });
-
-  /** Número e importe de cobros agrupados por método de pago. */
-  readonly paymentMethods = computed(() =>
-    (['Efectivo', 'Tarjeta', 'Transferencia'] as const).map((method) => {
-      const receipts = this.receipts().filter((receipt) => receipt.method === method);
-      return {
-        method,
-        count: receipts.length,
-        amount: receipts.reduce((sum, receipt) => sum + receipt.totalCents, 0) / 100,
-      };
-    }),
-  );
-
-  /** Comprobantes cuya fecha de emisión está dentro del período. */
-  readonly receipts = computed(() => {
-    const { start, end } = this.range();
-    return this.caja.receipts().filter((receipt) => receipt.date >= start && receipt.date < end);
-  });
-
-  /** Importe total cobrado en el período. */
-  readonly collected = computed(
-    () => this.receipts().reduce((sum, receipt) => sum + receipt.totalCents, 0) / 100,
-  );
-
-  /** Parte cobrada que corresponde a mesas y pedidos de restaurante. */
-  readonly restaurant = computed(
-    () =>
-      this.receipts().reduce((sum, receipt) => {
-        if (receipt.account.type === 'Restaurante') {
-          return sum + receipt.totalCents;
-        }
-        return (
-          sum +
-          receipt.account.charges
-            .filter((line) => line.label.startsWith('Mesa ') || /^PED-\d+ · /.test(line.label))
-            .reduce((total, line) => total + line.unitCents * line.quantity, 0)
-        );
-      }, 0) / 100,
-  );
-
-  /** Carga los datos compartidos que se necesitan para calcular los indicadores. */
-  async ngOnInit() {
-    await Promise.all([this.hotel.loadReservations(), this.hotel.loadTables()]);
-    this.loading.set(false);
+    });
   }
-
-  /** Valida el rango de fechas y actualiza el período que usan los cálculos. */
-  apply() {
-    const start = this.start();
-    const end = this.end();
-    const days = (Date.parse(end) - Date.parse(start)) / 86400000;
-    if (!validStayDates(start, end) || days > 366) {
-      this.error.set('Elige un período de 1 a 366 días con la fecha final posterior a la inicial.');
+  /** Evita mostrar cifras anteriores como si correspondieran a un filtro nuevo que falló. */
+  private clear(): void {
+    this.occupancy.set(null);
+    this.bookings.set(null);
+    this.financial.set(null);
+    this.restaurant.set(null);
+  }
+  /** La última consulta gana; un rango inválido no llega a la API ni permite exportar cifras antiguas. */
+  async load(): Promise<void> {
+    if (!this.state.canReport()) return;
+    const tab = this.tab();
+    if (!this.tabs().includes(tab)) return;
+    if (!validReportRange(this.start(), this.end())) {
+      this.state.invalidate();
+      this.clear();
+      this.state.ready.set(false);
+      this.state.error.set(
+        'Elegí de 1 a 366 días. La fecha final es el primer día que no se incluye.',
+      );
       return;
     }
-    this.error.set('');
-    this.range.set({ start, end });
-  }
-
-  /** Abre la impresión del reporte con el período aplicado. */
-  print() {
-    window.print();
-  }
-
-  /** Descarga el desglose diario y los métodos de pago en un archivo CSV. */
-  exportCsv() {
-    const { start, end } = this.range();
-    const rows = [
-      'Fecha,Habitaciones comprometidas,Habitaciones operativas,Llegadas,Salidas,Cobrado USD',
-      ...this.daily().map((row) =>
-        [
-          row.date,
-          row.used,
-          row.capacity,
-          row.arrivals,
-          row.departures,
-          row.collected.toFixed(2),
-        ].join(','),
-      ),
-      '',
-      'Metodo,Cantidad,Monto USD',
-      ...this.paymentMethods().map((row) =>
-        [row.method, row.count, row.amount.toFixed(2)].join(','),
-      ),
-    ];
-    const url = URL.createObjectURL(
-      new Blob(['\uFEFF', rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+    const range: ReportRange = {
+      desde: this.start(),
+      hasta: this.end(),
+      ...(this.building() ? { edificioId: Number(this.building()) } : {}),
+      ...(this.type() ? { tipoHabitacionId: Number(this.type()) } : {}),
+    };
+    await this.state.read(
+      async () => {
+        const [buildings, types] = await Promise.all([
+          this.inventory.buildings(),
+          this.inventory.types(),
+        ]);
+        const result =
+          tab === 'Ocupación'
+            ? await this.api.occupancy(range)
+            : tab === 'Reservaciones'
+              ? await this.api.bookings(range)
+              : tab === 'Finanzas'
+                ? await this.api.financial(range)
+                : await this.api.restaurant(range);
+        return { buildings, types, result };
+      },
+      ({ buildings, types, result }) => {
+        this.clear();
+        this.buildings.set(buildings);
+        this.types.set(types);
+        this.applied.set(range);
+        if (tab === 'Ocupación') this.occupancy.set(result as OccupancyReport);
+        else if (tab === 'Reservaciones') this.bookings.set(result as BookingReport);
+        else if (tab === 'Finanzas') this.financial.set(result as FinancialReport);
+        else this.restaurant.set(result as RestaurantReport);
+        this.state.notice.set('Reporte actualizado.');
+      },
+      () => {
+        this.clear();
+        this.applied.set(null);
+      },
     );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'HotelHub-reportes-' + start + '-a-' + end + '.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-
-  /** Obtiene el día siguiente en UTC para recorrer el período sin cambios de zona horaria. */
-  private nextDay(date: string): string {
-    return new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
+  /** Cambia de informe y consulta su contrato específico; los financieros se reservan al administrador. */
+  selectTab(tab: string): void {
+    if (!this.tabs().includes(tab)) return;
+    this.tab.set(tab);
+    void this.load();
+  }
+  /** Imprime únicamente cuando hay un resultado válido del servidor. */
+  print(): void {
+    if (this.state.ready() && !this.state.loading()) window.print();
+  }
+  /** CSV con el desglose real del informe elegido y protección contra fórmulas en nombres. */
+  exportCsv(): void {
+    const range = this.applied();
+    if (!range || !this.state.ready() || this.state.loading()) return;
+    const rows: (string | number | null)[][] = [
+      ['HotelHub', this.tab()],
+      ['Desde incluido', range.desde, 'Hasta excluido', range.hasta],
+    ];
+    const o = this.occupancy(),
+      b = this.bookings(),
+      f = this.financial(),
+      r = this.restaurant();
+    if (o) {
+      rows.push(
+        ['Fecha', 'Noches vendibles', 'Noches ocupadas', 'Bloqueadas', 'Ocupación (%)'],
+        ...o.porDia.map((d) => [d.fecha, d.vendibles, d.ocupadas, d.bloqueadas, d.porcentaje]),
+        [],
+        ['Edificio', 'Noches vendibles', 'Noches ocupadas', 'Ocupación (%)'],
+        ...o.porEdificio.map((g) => [g.nombre, g.nochesVendibles, g.nochesOcupadas, g.porcentaje]),
+        [],
+        ['Tipo', 'Noches vendibles', 'Noches ocupadas', 'Ocupación (%)'],
+        ...o.porTipo.map((g) => [g.nombre, g.nochesVendibles, g.nochesOcupadas, g.porcentaje]),
+      );
+    }
+    if (b) {
+      rows.push(
+        ['Total reservas', b.total],
+        ['Canceladas', b.canceladas],
+        ['Ingresos de hospedaje', b.ingresos],
+        ['Noches vendidas', b.nochesVendidas],
+        ['Estado', 'Cantidad'],
+        ...b.porEstado.map((e) => [e.nombre, e.cantidad]),
+        [],
+        ['Tipo', 'Habitaciones reservadas', 'Noches', 'Ingresos'],
+        ...b.porTipo.map((t) => [t.nombre, t.habitaciones, t.noches, t.ingresos]),
+      );
+    }
+    if (f) {
+      rows.push(
+        ['Cobrado', f.totalCobrado],
+        ['Devuelto', f.totalDevuelto],
+        ['Cobro neto', f.cobroNeto],
+        ['Facturado', f.totalFacturado],
+        ['Fecha', 'Cobrado', 'Devuelto', 'Neto'],
+        ...f.porDia.map((d) => [d.fecha, d.cobrado, d.devuelto, d.cobrado - d.devuelto]),
+        [],
+        ['Método', 'Pagos', 'Cobrado', 'Devuelto'],
+        ...f.porMetodo.map((m) => [
+          this.paymentNames[m.metodoPago] ?? String(m.metodoPago),
+          m.cantidad,
+          m.cobrado,
+          m.devuelto,
+        ]),
+      );
+    }
+    if (r)
+      rows.push(
+        ['Pedidos', r.cantidadPedidos],
+        ['Entregados', r.cantidadEntregados],
+        ['Importe entregado', r.importeEntregado],
+        ['Estado', 'Cantidad', 'Importe'],
+        ...r.porEstado.map((e) => [
+          this.orderNames[e.estado] ?? String(e.estado),
+          e.cantidad,
+          e.importe,
+        ]),
+      );
+    downloadCsv(`HotelHub-${this.tab()}-${range.desde}-${range.hasta}.csv`, rows);
   }
 }

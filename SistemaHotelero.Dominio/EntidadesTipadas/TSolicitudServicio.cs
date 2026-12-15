@@ -3,6 +3,8 @@ namespace SistemaHotelero.Dominio.EntidadesTipadas;
 public class TSolicitudServicio
 {
     public int Id { get; set; }
+    /// <summary>Versión opaca de SQL Server para detectar cambios hechos desde otra pantalla.</summary>
+    public string Version { get; set; } = string.Empty;
     public int HabitacionId { get; set; }
     public string? Habitacion { get; set; }          // "A-101"
     public int? EstadiaId { get; set; }

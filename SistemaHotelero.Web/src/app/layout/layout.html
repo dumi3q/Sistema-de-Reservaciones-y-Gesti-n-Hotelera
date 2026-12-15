@@ -1,6 +1,6 @@
 <div class="workspace" [class.staff-mode]="!publicMode()">
   <aside class="sidebar">
-    <a [routerLink]="publicMode() ? '/visitar' : '/explorar/inicio'" class="brand"
+    <a [routerLink]="publicMode() ? '/visitar' : auth.home()" class="brand"
       ><span class="brand-mark">H</span><span>HotelHub<small>HOSPITALITY SUITE</small></span></a
     >
     <button
@@ -13,106 +13,36 @@
       {{ menuOpen() ? 'Cerrar menú' : 'Menú' }}
     </button>
     <div class="workspace-label">
-      {{ publicMode() ? 'BIENVENIDO AL HOTEL' : 'DEMOSTRACIÓN DEL PERSONAL' }}
+      {{ publicMode() ? 'BIENVENIDO AL HOTEL' : 'PERSONAL DEL HOTEL' }}
     </div>
     <p class="nav-label">{{ publicMode() ? 'DESCUBRE TU ESTANCIA' : 'ESPACIO DE TRABAJO' }}</p>
     <nav
       id="workspace-nav"
       [class.open]="menuOpen()"
       (click)="menuOpen.set(false)"
-      [attr.aria-label]="publicMode() ? 'Navegación del hotel' : 'Navegación de demostración'"
+      [attr.aria-label]="publicMode() ? 'Navegación del hotel' : 'Navegación del personal'"
     >
-      <a
-        [routerLink]="publicMode() ? '/visitar' : '/explorar/inicio'"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ><span aria-hidden="true">⌂</span>Inicio<span class="nav-arrow">↗</span></a
-      >
-      @if (publicMode()) {
-        <a routerLink="/visitar/habitaciones" routerLinkActive="active" ariaCurrentWhenActive="page"
-          ><span aria-hidden="true">▦</span>Habitaciones<span class="nav-arrow">↗</span></a
-        >
+      @for (link of links(); track link.path) {
         <a
-          routerLink="/visitar/mis-reservaciones"
+          [routerLink]="link.path"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: true }"
         >
-          <span aria-hidden="true">▤</span>Mis reservaciones<span class="nav-arrow">↗</span>
+          <span aria-hidden="true">›</span>{{ link.label
+          }}<span class="nav-arrow" aria-hidden="true">↗</span>
         </a>
-        <a
-          routerLink="/visitar/servicio-habitacion"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-        >
-          <span aria-hidden="true">⌂</span>Servicio a la habitación<span class="nav-arrow">↗</span>
-        </a>
-        <a routerLink="/visitar/mi-perfil" routerLinkActive="active" ariaCurrentWhenActive="page">
-          <span aria-hidden="true">♙</span>Mi perfil<span class="nav-arrow">↗</span>
-        </a>
-        <a
-          routerLink="/visitar/mis-solicitudes"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-        >
-          <span aria-hidden="true">✦</span>Mis solicitudes<span class="nav-arrow">↗</span>
-        </a>
-        <a routerLink="/visitar/mis-pedidos" routerLinkActive="active" ariaCurrentWhenActive="page">
-          <span aria-hidden="true">♧</span>Mis pedidos<span class="nav-arrow">↗</span>
-        </a>
-      } @else {
-        <a
-          routerLink="/explorar/reservaciones"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          [class.picker-active]="roomPickerActive()"
-          ><span aria-hidden="true">▤</span>Reservaciones<span class="nav-arrow">↗</span></a
-        >
-        <a routerLink="/explorar/reportes" routerLinkActive="active" ariaCurrentWhenActive="page">
-          <span aria-hidden="true">▥</span>Reportes<span class="nav-arrow">↗</span>
-        </a>
-        <a
-          routerLink="/explorar/solicitudes"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-        >
-          <span aria-hidden="true">✦</span>Solicitudes<span class="nav-arrow">↗</span>
-        </a>
-        <a routerLink="/explorar/estadias" routerLinkActive="active" ariaCurrentWhenActive="page"
-          ><span aria-hidden="true">⌂</span>Estadías<span class="nav-arrow">↗</span></a
-        >
-        <a routerLink="/explorar/huespedes" routerLinkActive="active" ariaCurrentWhenActive="page"
-          ><span aria-hidden="true">♙</span>Huéspedes<span class="nav-arrow">↗</span></a
-        >
-        <a routerLink="/explorar/caja" routerLinkActive="active" ariaCurrentWhenActive="page"
-          ><span aria-hidden="true">$</span>Caja<span class="nav-arrow">↗</span></a
-        >
-      }
-      <a
-        [routerLink]="publicMode() ? '/visitar/restaurante' : '/explorar/restaurante'"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        ><span aria-hidden="true">♧</span>Restaurante<span class="nav-arrow">↗</span></a
-      >
-      @if (!publicMode()) {
-        <a
-          routerLink="/explorar/administracion"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-        >
-          <span aria-hidden="true">⚙</span>Administración<span class="nav-arrow">↗</span>
-        </a>
-      }
-      @if (!publicMode()) {
-        <a class="mobile-login" routerLink="/login">Volver al inicio de sesión</a>
       }
     </nav>
 
+    @if (auth.authenticated()) {
+      <button class="session-logout" type="button" (click)="logout()">Cerrar sesión</button>
+    }
     <div class="sidebar-footer">
       <span class="avatar">{{ publicMode() ? 'HI' : 'VP' }}</span>
       <div>
-        <strong>{{ publicMode() ? 'Hola, invitado' : 'Vista de prueba' }}</strong
-        ><small>{{ publicMode() ? 'Explora a tu ritmo' : 'Datos de demostración' }}</small>
+        <strong>{{ auth.authenticated() ? auth.fullName() : 'Hola, invitado' }}</strong
+        ><small>{{ auth.authenticated() ? 'Sesión iniciada' : 'Explora a tu ritmo' }}</small>
       </div>
       <a routerLink="/login" [attr.aria-label]="publicMode() ? 'Iniciar sesión' : 'Volver al login'"
         >↩</a
@@ -127,10 +57,14 @@
       >
       <div class="topbar-actions">
         <span class="demo-badge"
-          ><i></i>{{ publicMode() ? 'Visita pública · Demo' : 'Demostración del personal' }}</span
+          ><i></i>{{ publicMode() ? 'Reservas conectadas' : 'Operación del hotel' }}</span
         >
         @if (publicMode()) {
-          <a routerLink="/login" class="sign-in-link">Iniciar sesión ↗</a>
+          <a
+            [routerLink]="auth.authenticated() ? '/visitar/mi-perfil' : '/login'"
+            class="sign-in-link"
+            >{{ auth.authenticated() ? 'Mi perfil' : 'Iniciar sesión ↗' }}</a
+          >
         } @else {
           <a
             routerLink="/explorar/mi-perfil"

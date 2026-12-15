@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Resultados locales de pruebas de navegador
+SistemaHotelero.Movil/test-results/
+SistemaHotelero.Movil/playwright-report/
+
+# Paquetes de publicación y configuración privada del servidor
+artifacts/publicacion/
+.firebase/
+.firebaserc
+**/*.pubxml.user
+Despliegue/*.local.*

@@ -18,13 +18,18 @@ import {
   AlertController,
 } from '@ionic/angular';
 
+import { AuthSessionService } from '../core/auth/auth-session.service';
 import { HotelMobileService } from '../core/hotel-mobile.service';
+import { NotificacionesService } from '../core/notificaciones/notificaciones.service';
 import { MobileSessionService } from '../core/session/mobile-session.service';
+
+import { AccountProfileComponent } from './account-profile/account-profile.component';
 
 /** Edita el perfil de muestra y comunica los datos de contacto al servicio compartido. */
 @Component({
   selector: 'app-profile',
   imports: [
+    AccountProfileComponent,
     FormsModule,
     RouterLink,
     IonHeader,
@@ -45,7 +50,9 @@ import { MobileSessionService } from '../core/session/mobile-session.service';
   styleUrl: './profile.page.scss',
 })
 export class ProfilePage {
+  readonly auth = inject(AuthSessionService);
   readonly session = inject(MobileSessionService);
+  readonly notices = inject(NotificacionesService);
   private readonly router = inject(Router);
   private readonly alerts = inject(AlertController);
   readonly demo = inject(HotelMobileService);
@@ -56,8 +63,8 @@ export class ProfilePage {
   /** Confirma el cierre de la demo y limpia el perfil y los consumos locales del huésped. */
   async logout(): Promise<void> {
     const alert = await this.alerts.create({
-      header: '¿Cerrar sesión de muestra?',
-      message: 'Se limpiarán los datos locales del huésped. Los ejemplos de trabajo siguen siendo ficticios.',
+      header: '¿Cerrar sesión?',
+      message: 'Para volver a tus datos tendrás que iniciar sesión de nuevo.',
       buttons: [
         { text: 'Volver', role: 'cancel' },
         {

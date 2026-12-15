@@ -95,10 +95,11 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
         }
 
         // Habitaciones con alguna noche reservada o bloqueada dentro de [inicio, fin)
-        protected async Task<Respuesta<HashSet<int>>> HabitacionesNoLibresAsync(DateOnly inicio, DateOnly fin)
+        protected async Task<Respuesta<HashSet<int>>> HabitacionesNoLibresAsync(DateOnly inicio, DateOnly fin, int? excluirReservacionId = null)
         {
             var noches = await _unidadDeTrabajo.TReservacionNoche.BuscarAsync(
-                x => x.Activa && x.Fecha >= inicio && x.Fecha < fin);
+                x => x.Activa && x.Fecha >= inicio && x.Fecha < fin
+                    && (excluirReservacionId == null || x.ReservacionHabitacion.ReservacionId != excluirReservacionId));
             if (!noches.Success)
                 return Falla<HashSet<int>, IEnumerable<ReservacionNoch>>(noches);
 
@@ -196,7 +197,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
         /* Cotización completa en el servidor. La usan api/Reservacion/Cotizar y la creación
            de la reserva, así el precio guardado es siempre el mismo que se mostró. */
-        protected async Task<Respuesta<TCotizacion>> CotizarInternoAsync(clsSolicitudReserva solicitud)
+        protected async Task<Respuesta<TCotizacion>> CotizarInternoAsync(clsSolicitudReserva solicitud, int? excluirReservacionId = null)
         {
             var errorFechas = ValidarFechas(solicitud.FechaInicio, solicitud.FechaFin);
             if (errorFechas != null)
@@ -210,6 +211,10 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             if (solicitud.Habitaciones.Count > MaximoHabitacionesPorReserva)
                 return Falla<TCotizacion>($"Una reserva puede tener como máximo {MaximoHabitacionesPorReserva} habitaciones.");
 
+            // Un elemento JSON nulo debe producir validación, no una excepción del servidor.
+            if (solicitud.Habitaciones.Any(x => x is null))
+                return Falla<TCotizacion>("Cada habitación debe indicar sus datos.");
+
             if (solicitud.Habitaciones.GroupBy(x => x.HabitacionId).Any(g => g.Count() > 1))
                 return Falla<TCotizacion>("Hay habitaciones repetidas en la solicitud.");
 
@@ -221,6 +226,18 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 var errorHuespedes = ValidarHuespedes(solicitada);
                 if (errorHuespedes != null)
                     return Falla<TCotizacion>(errorHuespedes);
+            }
+
+            // Valida el catálogo en lote antes de guardar para no depender de un error de clave foránea.
+            var documentos = solicitud.Habitaciones.SelectMany(h => h.Huespedes)
+                .Where(h => h.TipoDocumentoId.HasValue).Select(h => h.TipoDocumentoId!.Value).Distinct().ToList();
+            if (documentos.Count > 0)
+            {
+                var tipos = await _unidadDeTrabajo.TTipoDocumento.BuscarAsync(t => documentos.Contains(t.Id));
+                if (!tipos.Success)
+                    return Falla<TCotizacion, IEnumerable<TipoDocumento>>(tipos);
+                if (tipos.Data!.Count() != documentos.Count)
+                    return Falla<TCotizacion>("Uno de los tipos de documento no existe.");
             }
 
             var cliente = await _unidadDeTrabajo.TCliente.ObtenerEntidadAsync(x => x.Id == solicitud.ClienteId);
@@ -239,7 +256,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
             var porId = habitaciones.Data!.ToDictionary(x => x.Id);
 
-            var noLibres = await HabitacionesNoLibresAsync(solicitud.FechaInicio, solicitud.FechaFin);
+            var noLibres = await HabitacionesNoLibresAsync(solicitud.FechaInicio, solicitud.FechaFin, excluirReservacionId);
             if (!noLibres.Success)
                 return Falla<TCotizacion, HashSet<int>>(noLibres);
 
@@ -340,6 +357,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             if (solicitada.Huespedes.Count > solicitada.Adultos + solicitada.Ninos)
                 return "Hay más huéspedes que personas indicadas para la habitación.";
 
+            if (solicitada.Huespedes.Any(x => x is null))
+                return "Cada huésped debe indicar sus datos.";
+
             if (solicitada.Huespedes.Count(x => x.EsTitular) > 1)
                 return "Solo puede haber un huésped titular por habitación.";
 
@@ -348,6 +368,11 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 if (string.IsNullOrWhiteSpace(huesped.Nombres) || huesped.Nombres.Trim().Length > 100
                     || string.IsNullOrWhiteSpace(huesped.Apellidos) || huesped.Apellidos.Trim().Length > 100)
                     return "Cada huésped necesita nombres y apellidos (máximo 100 caracteres).";
+
+                if (huesped.NumeroDocumento?.Trim().Length > 30)
+                    return "El documento del huésped admite máximo 30 caracteres.";
+                if (huesped.FechaNacimiento is DateOnly nacimiento && nacimiento > HoyHotel())
+                    return "La fecha de nacimiento del huésped no puede ser futura.";
 
                 var sinNumero = string.IsNullOrWhiteSpace(huesped.NumeroDocumento);
                 if ((huesped.TipoDocumentoId == null) != sinNumero)

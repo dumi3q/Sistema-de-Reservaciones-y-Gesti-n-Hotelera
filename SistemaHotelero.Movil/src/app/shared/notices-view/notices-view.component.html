@@ -1,0 +1,64 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
+    ><ion-title>{{ personal() ? 'Avisos del turno' : 'Mis notificaciones' }}</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content class="ion-padding"
+  ><ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
+  <main class="service-page" [attr.aria-busy]="inbox.loading() || inbox.busy()">
+    <h1>{{ personal() ? 'Actualizaciones de tu trabajo' : 'Tus actualizaciones' }}</h1>
+    <p>Hasta 100 actualizaciones recientes. Actualizá para consultar los cambios más recientes.</p>
+    <ion-button expand="block" fill="outline" (click)="refresh()" [disabled]="inbox.loading() || inbox.busy()"
+      >Actualizar avisos</ion-button
+    >
+    @if (inbox.message()) {
+      <p class="feedback" role="status">{{ inbox.message() }}</p>
+    }
+    @if (inbox.error()) {
+      <p class="feedback error" role="alert">{{ inbox.error() }}</p>
+    }
+    @if (inbox.loading()) {
+      <app-view-state state="loading" title="Consultando avisos del hotel" />
+    } @else if (inbox.loaded() && inbox.personal() === personal()) {
+      <p>{{ inbox.unread() }} sin leer · Consultado {{ inbox.consulted() | date: 'dd/MM HH:mm' : '-0600' }}</p>
+      <ion-segment
+        [value]="onlyUnread() ? 'unread' : 'all'"
+        (ionChange)="onlyUnread.set($event.detail.value === 'unread')"
+        aria-label="Filtrar avisos"
+        ><ion-segment-button value="all"><ion-label>Todos</ion-label></ion-segment-button
+        ><ion-segment-button value="unread"><ion-label>Sin leer</ion-label></ion-segment-button></ion-segment
+      >
+      <ion-button
+        expand="block"
+        (click)="inbox.mark(inbox.items())"
+        [disabled]="!inbox.unread() || inbox.busy() || inbox.uncertain()"
+        >Marcar todos como leídos</ion-button
+      >
+      @for (notice of visible(); track notice.clave) {
+        <ion-card
+          ><ion-card-content
+            ><ion-badge [color]="notice.leida ? 'medium' : 'primary'">{{ notice.leida ? 'Leída' : 'Nueva' }}</ion-badge>
+            <h2>{{ notice.titulo }}</h2>
+            <p>{{ notice.detalle }}</p>
+            <p>{{ notice.fechaUtc | date: 'dd/MM/yyyy HH:mm' : '-0600' }}</p>
+            @if (target(notice); as route) {
+              <ion-button expand="block" fill="outline" [routerLink]="route">Ver detalle</ion-button>
+            }
+            @if (!notice.leida) {
+              <ion-button
+                expand="block"
+                fill="clear"
+                (click)="inbox.mark([notice])"
+                [disabled]="inbox.busy() || inbox.uncertain()"
+                >Marcar como leída</ion-button
+              >
+            }
+          </ion-card-content></ion-card
+        >
+      } @empty {
+        <p>{{ onlyUnread() ? 'No hay avisos sin leer en esta consulta.' : 'No hay actualizaciones disponibles.' }}</p>
+      }
+    }
+  </main></ion-content
+>

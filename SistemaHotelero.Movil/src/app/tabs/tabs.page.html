@@ -1,7 +1,10 @@
 <ion-tabs>
   <div slot="top">
     @if (session.staff()) {
-    <div class="work-banner">Recorrido de muestra · {{ session.roleLabel() }}</div>
+    <div class="work-banner">
+      {{ !session.demoMode() ? (session.role() === 'mesero' ? 'Operación del restaurante' : 'Servicios de habitaciones')
+      : 'Recorrido de muestra · ' + session.roleLabel() }}
+    </div>
     } @if (!demo.online()) {
     <div class="offline-banner" role="alert">
       Sin conexión. Puedes revisar lo abierto; los envíos y cambios del turno están pausados.
@@ -19,10 +22,8 @@
     >
       <ion-icon [name]="item.icon" aria-hidden="true" />
       <ion-label>{{ item.label }}</ion-label>
-      @if (item.id === 'work-notifications' && work.unread()) {
-      <ion-badge [attr.aria-label]="work.unread() + ' avisos sin leer'"
-        >{{ work.unread() > 99 ? '99+' : work.unread() }}</ion-badge
-      >
+      @if (item.id === 'dining' && guestCart.count()) {
+      <ion-badge [attr.aria-label]="guestCart.count() + ' productos en el carrito'">{{guestCart.count()}}</ion-badge>
       }
     </ion-tab-button>
     }

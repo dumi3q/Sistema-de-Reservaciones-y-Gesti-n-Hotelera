@@ -1,0 +1,78 @@
+dialog {
+  width: min(560px, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid #cbd8cd;
+  border-radius: 12px;
+  color: #253c2d;
+  max-height: 90vh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #15291d99;
+}
+dialog form {
+  display: grid;
+  gap: 0.8rem;
+}
+dialog h2,
+dialog p {
+  margin: 0;
+}
+dialog label {
+  display: grid;
+  gap: 0.4rem;
+}
+textarea {
+  min-height: 90px;
+  padding: 0.6rem;
+  border: 1px solid #a9bfad;
+  border-radius: 7px;
+  font: inherit;
+}
+.reception-button {
+  min-height: 44px;
+  padding: 0.7rem 1rem;
+  border: 1px solid #365640;
+  border-radius: 7px;
+  color: #24422f;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+.primary {
+  color: white;
+  background: #304b3d;
+}
+.reception-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.operation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.operation-error {
+  color: #952f2f;
+  background: #fff0ed;
+  padding: 0.7rem;
+}
+.access-result {
+  border: 2px solid #477a54;
+  border-radius: 10px;
+  padding: 1.3rem;
+  background: #eef5ee;
+  margin-block: 1rem;
+}
+.access-entry {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 1rem;
+}
+.access-entry input {
+  max-width: 190px;
+  font-size: 1.4rem;
+  letter-spacing: 0.15rem;
+  padding: 0.6rem;
+}

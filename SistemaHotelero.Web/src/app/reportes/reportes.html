@@ -1,121 +1,378 @@
-<section class="page" aria-labelledby="reports-title" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="reports-title" [attr.aria-busy]="state.loading()">
   <header class="page-heading">
     <div>
+      <p class="eyebrow">INFORMACIÓN DEL HOTEL</p>
       <h1 id="reports-title">Reportes</h1>
-      <p>Consulta la ocupación prevista, las reservas y los cobros por período.</p>
+      <p>Consultá hospedaje, cobros y producción con sus criterios y fechas reales.</p>
     </div>
-    <div class="report-actions no-print">
-      <button class="action secondary" type="button" [disabled]="loading()" (click)="exportCsv()">
-        Descargar CSV
-      </button>
-      <button class="action secondary" type="button" [disabled]="loading()" (click)="print()">
-        Imprimir o guardar PDF
+    <div class="report-actions">
+      <button
+        class="action secondary"
+        (click)="exportCsv()"
+        [disabled]="!state.ready() || state.loading()"
+      >
+        Exportar CSV</button
+      ><button
+        class="action secondary"
+        (click)="print()"
+        [disabled]="!state.ready() || state.loading()"
+      >
+        Imprimir reporte
       </button>
     </div>
   </header>
-  <p class="demo-note-inline">
-    Datos de demostración. La fecha de operación de la demo es {{ referenceDate }}.
-  </p>
-  <form
-    class="reception-panel report-filters no-print"
-    (submit)="$event.preventDefault(); apply()"
-    novalidate
-  >
-    <label class="field"
-      >Desde<input #from type="date" [value]="start()" (input)="start.set(from.value)"
-    /></label>
-    <label class="field"
-      >Hasta (sin incluir)<input #to type="date" [value]="end()" (input)="end.set(to.value)"
-    /></label>
-    <button class="action primary" type="submit" [disabled]="loading()">Aplicar fechas</button>
-  </form>
-  @if (error()) {
-    <p class="form-error report-feedback" role="alert">{{ error() }}</p>
+  @if (!state.canReport()) {
+    <p role="alert">Tu cuenta no tiene permiso para consultar reportes.</p>
   } @else {
-    <p class="report-feedback" role="status">
-      Período mostrado: {{ range().start }} a {{ range().end }} (sin incluir).
-    </p>
-  }
-  <div class="report-grid">
-    @if (loading()) {
-      @for (item of [1, 2, 3, 4]; track item) {
-        <app-skeleton [height]="110" />
-      }
-    } @else {
-      <article class="reception-panel metric">
-        <h2>Ocupación prevista</h2>
-        <strong>{{ occupancy().rate | percent: '1.0-1' }}</strong
-        ><small
-          >{{ occupancy().used }} de {{ occupancy().capacity }} noches de habitación
-          comprometidas</small
+    <div class="inventory-tabs" aria-label="Tipos de reporte">
+      @for (item of tabs(); track item) {
+        <button
+          [class.active]="tab() === item"
+          [attr.aria-pressed]="tab() === item"
+          (click)="selectTab(item)"
+          [disabled]="state.loading()"
         >
-      </article>
-      <article class="reception-panel metric">
-        <h2>Reservaciones</h2>
-        <strong>{{ active().length }}</strong
-        ><small>{{ cancelled() }} canceladas en el período</small>
-      </article>
-      <article class="reception-panel metric">
-        <h2>Cobros registrados</h2>
-        <strong>{{ collected() | currency: 'USD' }}</strong
-        ><small>{{ receipts().length }} comprobantes de prueba</small>
-      </article>
-      <article class="reception-panel metric">
-        <h2>Consumo de restaurante cobrado</h2>
-        <strong>{{ restaurant() | currency: 'USD' }}</strong
-        ><small>Incluido en los cobros. Considera mesas y consumos cargados a habitación.</small>
-      </article>
+          {{ item }}
+        </button>
+      }
+    </div>
+    <form class="reception-panel report-filters" (submit)="$event.preventDefault(); load()">
+      <label class="field"
+        >Desde incluido<input
+          #from
+          type="date"
+          [value]="start()"
+          (input)="start.set(from.value)"
+          required /></label
+      ><label class="field"
+        >Hasta excluido<input
+          #until
+          type="date"
+          [value]="end()"
+          (input)="end.set(until.value)"
+          required
+      /></label>
+      @if (tab() === 'Ocupación' || tab() === 'Reservaciones') {
+        <label class="field"
+          >Edificio<select #b [value]="building()" (change)="building.set(b.value)">
+            <option value="" [selected]="!building()">Todos</option>
+            @for (item of buildings(); track item.id) {
+              <option [value]="item.id" [selected]="building() === '' + item.id">
+                {{ item.nombre }}
+              </option>
+            }
+          </select></label
+        ><label class="field"
+          >Tipo de habitación<select #t [value]="type()" (change)="type.set(t.value)">
+            <option value="" [selected]="!type()">Todos</option>
+            @for (item of types(); track item.id) {
+              <option [value]="item.id" [selected]="type() === '' + item.id">
+                {{ item.nombre }}
+              </option>
+            }
+          </select></label
+        >
+      }
+      <button class="action primary" type="submit" [disabled]="state.loading()">
+        Consultar reporte
+      </button>
+    </form>
+    @if (state.error()) {
+      <p class="inventory-feedback error" role="alert">{{ state.error() }}</p>
     }
-  </div>
-  @if (!loading()) {
-    <div class="report-detail">
-      <section class="reception-panel" aria-labelledby="daily-title">
-        <h2 id="daily-title">Actividad por día</h2>
-        <div class="report-table" role="region" aria-label="Actividad por día" tabindex="0">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Habitaciones comprometidas</th>
-                <th scope="col">Llegadas</th>
-                <th scope="col">Salidas</th>
-                <th scope="col">Cobrado</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of daily(); track row.date) {
-                <tr>
-                  <th scope="row">{{ row.date | date: 'dd/MM/yyyy' : 'UTC' }}</th>
-                  <td>{{ row.used }} / {{ row.capacity }}</td>
-                  <td>{{ row.arrivals }}</td>
-                  <td>{{ row.departures }}</td>
-                  <td>{{ row.collected | currency: 'USD' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    @if (state.notice()) {
+      <p class="inventory-feedback" role="status">{{ state.notice() }}</p>
+    }
+    @if (state.loading()) {
+      <app-skeleton [height]="130" /><app-skeleton [height]="280" />
+    } @else if (state.ready()) {
+      @if (applied(); as range) {
+        <p>
+          Período aplicado: {{ range.desde }} incluido → {{ range.hasta }} excluido. Máximo 366
+          días.
+        </p>
+      }
+      @if ((tab() === 'Ocupación' || tab() === 'Reservaciones') && applied()) {
+        <p>Filtros aplicados: edificio {{ appliedBuilding() }} · tipo {{ appliedType() }}.</p>
+      }
+      @if (occupancy(); as o) {
+        <div class="report-grid">
+          <article class="reception-panel metric">
+            <h2>Ocupación reservada</h2>
+            <strong>{{ o.porcentajeOcupacion }}%</strong
+            ><small>Confirmadas, en curso o finalizadas</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Noches ocupadas</h2>
+            <strong>{{ o.nochesOcupadas }}</strong
+            ><small>Una habitación durante una noche</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Noches vendibles</h2>
+            <strong>{{ o.nochesVendibles }}</strong
+            ><small>Inventario del reporte menos bloqueos</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Noches bloqueadas</h2>
+            <strong>{{ o.nochesBloqueadas }}</strong
+            ><small>{{ o.habitaciones }} habitaciones en el inventario usado</small>
+          </article>
         </div>
         <p>
-          Las llegadas y salidas corresponden a fechas programadas. La ocupación se calcula sobre
-          habitaciones operativas.
+          Este informe mide noches de reservas efectivas, no personas alojadas en este momento. Usa
+          el inventario actual en servicio y los bloqueos por fechas.
         </p>
-      </section>
-      <section class="reception-panel" aria-labelledby="methods-title">
-        <h2 id="methods-title">Cobros por método</h2>
-        <dl>
-          @for (row of paymentMethods(); track row.method) {
-            <div>
-              <dt>
-                {{ row.method }} <small>({{ row.count }})</small>
-              </dt>
-              <dd>{{ row.amount | currency: 'USD' }}</dd>
+        <div class="report-detail">
+          <section class="reception-panel">
+            <h2>Ocupación por día</h2>
+            <div class="report-table" tabindex="0" role="region" aria-label="Ocupación diaria">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Vendibles</th>
+                    <th>Ocupadas</th>
+                    <th>Bloqueadas</th>
+                    <th>Ocupación</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (d of o.porDia; track d.fecha) {
+                    <tr>
+                      <td>{{ d.fecha | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+                      <td>{{ d.vendibles }}</td>
+                      <td>{{ d.ocupadas }}</td>
+                      <td>{{ d.bloqueadas }}</td>
+                      <td>{{ d.porcentaje }}%</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5">Sin días para este período.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
-          }
-        </dl>
+          </section>
+          <section class="reception-panel">
+            <h2>Por edificio</h2>
+            <dl>
+              @for (g of o.porEdificio; track g.id) {
+                <div>
+                  <dt>
+                    {{ g.nombre
+                    }}<small>{{ g.nochesOcupadas }} / {{ g.nochesVendibles }} noches</small>
+                  </dt>
+                  <dd>{{ g.porcentaje }}%</dd>
+                </div>
+              } @empty {
+                <p>No hay edificios en este filtro.</p>
+              }
+            </dl>
+            <h2>Por tipo</h2>
+            <dl>
+              @for (g of o.porTipo; track g.id) {
+                <div>
+                  <dt>
+                    {{ g.nombre
+                    }}<small>{{ g.nochesOcupadas }} / {{ g.nochesVendibles }} noches</small>
+                  </dt>
+                  <dd>{{ g.porcentaje }}%</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        </div>
+      }
+      @if (bookings(); as b) {
+        <div class="report-grid">
+          <article class="reception-panel metric">
+            <h2>Reservaciones</h2>
+            <strong>{{ b.total }}</strong
+            ><small>Con entrada dentro del período</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Canceladas</h2>
+            <strong>{{ b.canceladas }}</strong
+            ><small>{{ b.tasaCancelacion }}% de las entradas del período</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Ingresos de hospedaje</h2>
+            <strong>{{ b.ingresos | currency: 'USD' }}</strong
+            ><small>Reservas efectivas; no equivale a cobros</small>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Noches vendidas</h2>
+            <strong>{{ b.nochesVendidas }}</strong
+            ><small>Estancia promedio {{ b.estanciaPromedioNoches }} noches</small>
+          </article>
+        </div>
         <p>
-          Hospedaje cobrado <strong>{{ collected() - restaurant() | currency: 'USD' }}</strong>
+          La tarifa promedio antes de descuentos e impuestos es
+          {{ b.tarifaPromedioNoche | currency: 'USD' }}. Se cuentan las reservas cuya entrada cae en
+          el rango, aunque su salida sea posterior.
         </p>
-      </section>
-    </div>
+        <div class="report-detail">
+          <section class="reception-panel">
+            <h2>Hospedaje por tipo</h2>
+            <div class="report-table" tabindex="0" role="region" aria-label="Reservas por tipo">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tipo</th>
+                    <th>Habitaciones</th>
+                    <th>Noches</th>
+                    <th>Ingresos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of b.porTipo; track t.tipoHabitacionId) {
+                    <tr>
+                      <td>{{ t.nombre }}</td>
+                      <td>{{ t.habitaciones }}</td>
+                      <td>{{ t.noches }}</td>
+                      <td>{{ t.ingresos | currency: 'USD' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4">No hay reservas efectivas en este filtro.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="reception-panel">
+            <h2>Por estado</h2>
+            <dl>
+              @for (e of b.porEstado; track e.estado) {
+                <div>
+                  <dt>{{ e.nombre }}</dt>
+                  <dd>{{ e.cantidad }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        </div>
+      }
+      @if (financial(); as f) {
+        <div class="report-grid">
+          <article class="reception-panel metric">
+            <h2>Cobrado</h2>
+            <strong>{{ f.totalCobrado | currency: 'USD' }}</strong>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Devuelto</h2>
+            <strong>{{ f.totalDevuelto | currency: 'USD' }}</strong>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Cobro neto</h2>
+            <strong>{{ f.cobroNeto | currency: 'USD' }}</strong>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Facturado</h2>
+            <strong>{{ f.totalFacturado | currency: 'USD' }}</strong>
+          </article>
+        </div>
+        <p>
+          Cobros y devoluciones usan su fecha local de movimiento; las facturas usan su fecha de
+          emisión. Son totales del hotel completo. Una devolución puede corresponder a un pago de
+          otro período.
+        </p>
+        <div class="report-detail">
+          <section class="reception-panel">
+            <h2>Caja por día</h2>
+            <div class="report-table" tabindex="0" role="region" aria-label="Caja diaria">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Cobrado</th>
+                    <th>Devuelto</th>
+                    <th>Neto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (d of f.porDia; track d.fecha) {
+                    <tr>
+                      <td>{{ d.fecha }}</td>
+                      <td>{{ d.cobrado | currency: 'USD' }}</td>
+                      <td>{{ d.devuelto | currency: 'USD' }}</td>
+                      <td>{{ d.cobrado - d.devuelto | currency: 'USD' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="reception-panel">
+            <h2>Por método de pago</h2>
+            <dl>
+              @for (m of f.porMetodo; track m.metodoPago) {
+                <div>
+                  <dt>
+                    {{ paymentNames[m.metodoPago] || m.metodoPago
+                    }}<small
+                      >{{ m.cantidad }} pagos · devuelto {{ m.devuelto | currency: 'USD' }}</small
+                    >
+                  </dt>
+                  <dd>{{ m.cobrado | currency: 'USD' }}</dd>
+                </div>
+              } @empty {
+                <p>Sin pagos o devoluciones en este período.</p>
+              }
+            </dl>
+          </section>
+        </div>
+      }
+      @if (restaurant(); as r) {
+        <div class="report-grid">
+          <article class="reception-panel metric">
+            <h2>Pedidos registrados</h2>
+            <strong>{{ r.cantidadPedidos }}</strong>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Entregados</h2>
+            <strong>{{ r.cantidadEntregados }}</strong>
+          </article>
+          <article class="reception-panel metric">
+            <h2>Importe entregado</h2>
+            <strong>{{ r.importeEntregado | currency: 'USD' }}</strong
+            ><small>No equivale al dinero cobrado</small>
+          </article>
+        </div>
+        <p>
+          Pedidos creados en el período y su estado actual, incluidos restaurante y servicio a la
+          habitación. Totales del hotel completo.
+        </p>
+        <section class="reception-panel inventory-editor">
+          <h2>Estado de los pedidos</h2>
+          <div class="report-table" tabindex="0" role="region" aria-label="Pedidos por estado">
+            <table>
+              <thead>
+                <tr>
+                  <th>Estado</th>
+                  <th>Cantidad</th>
+                  <th>Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (e of r.porEstado; track e.estado) {
+                  <tr>
+                    <td>{{ orderNames[e.estado] || e.estado }}</td>
+                    <td>{{ e.cantidad }}</td>
+                    <td>{{ e.importe | currency: 'USD' }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="3">No hay pedidos creados en este período.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
   }
 </section>

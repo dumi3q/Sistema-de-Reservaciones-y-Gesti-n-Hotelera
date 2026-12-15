@@ -1,0 +1,223 @@
+<section class="page" aria-labelledby="orders-title" [attr.aria-busy]="loading()">
+  <header class="page-heading">
+    <div>
+      <h1 id="orders-title">
+        {{ modality === 1 ? 'Pedidos a habitación' : 'Comandas del restaurante' }}
+      </h1>
+      <p>
+        {{
+          modality === 1
+            ? 'Preparación y entrega a las habitaciones.'
+            : 'Preparación y entrega de los pedidos asociados a mesas.'
+        }}
+      </p>
+    </div>
+    <a
+      class="action secondary"
+      [routerLink]="
+        modality === 1 ? '/explorar/restaurante/pedidos' : '/explorar/restaurante/habitaciones'
+      "
+      >{{ modality === 1 ? 'Ver comandas de mesas' : 'Ver pedidos a habitación' }}</a
+    >
+  </header>
+  <div class="reception-toolbar">
+    <label class="field"
+      >Estado<select
+        [ngModel]="state()"
+        (ngModelChange)="filter($event)"
+        [disabled]="busy() || loading()"
+      >
+        <option value="">Todos los estados</option>
+        @for (id of [1, 2, 3, 4, 5, 6, 7]; track id) {
+          <option [value]="id">{{ states[id] }}</option>
+        }
+      </select></label
+    >
+    <button
+      type="button"
+      class="action secondary"
+      (click)="load()"
+      [disabled]="loading() || busy()"
+    >
+      Actualizar pedidos
+    </button>
+  </div>
+  @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p class="error-message" role="alert">{{ error() }}</p>
+  }
+  @if (uncertain()) {
+    <p class="error-message" role="alert">
+      Actualizá los pedidos antes de volver a operar. El estado puede haber cambiado.
+    </p>
+  }
+  <div class="reception-layout">
+    <section class="reception-panel" aria-label="Listado de pedidos">
+      @if (loading()) {
+        <div role="status" aria-label="Cargando pedidos">
+          <app-skeleton [height]="70" /><app-skeleton [height]="70" />
+        </div>
+      } @else {
+        <p>
+          {{ orders().length }} pedidos en esta página. Ordenados del más reciente al más antiguo.
+        </p>
+        @for (order of orders(); track order.id) {
+          <button
+            type="button"
+            class="order-row"
+            [class.selected]="selected()?.id === order.id"
+            [disabled]="busy() || !!pending() || uncertain()"
+            (click)="open(order)"
+          >
+            <span
+              ><strong>Pedido #{{ order.id }}</strong
+              ><small>{{ order.ubicacionEntrega || 'Consultar instrucciones de entrega' }}</small
+              ><small>{{ order.fechaPedidoUtc | date: 'short' }}</small></span
+            >
+            <span
+              ><span class="status-badge">{{ states[order.estadoPedido] }}</span
+              ><strong>{{ order.total | currency: 'USD' }}</strong></span
+            >
+          </button>
+        } @empty {
+          <p class="empty">
+            No hay pedidos para este filtro. Podés cambiar de estado o volver a la página anterior.
+          </p>
+        }
+        <nav class="reception-pages" aria-label="Páginas de pedidos">
+          <button
+            class="action secondary"
+            type="button"
+            [disabled]="page() === 1 || busy() || !!pending()"
+            (click)="paginate(-1)"
+          >
+            Anterior</button
+          ><span>Página {{ page() }}</span
+          ><button
+            class="action secondary"
+            type="button"
+            [disabled]="orders().length < 20 || busy() || !!pending()"
+            (click)="paginate(1)"
+          >
+            Siguiente
+          </button>
+        </nav>
+      }
+    </section>
+    <section
+      class="reception-panel reception-detail"
+      aria-label="Detalle del pedido"
+      [attr.aria-busy]="detailLoading()"
+    >
+      @if (detailLoading()) {
+        <app-skeleton [height]="160" />
+      } @else if (selected(); as order) {
+        <h2>Pedido #{{ order.id }}</h2>
+        <p class="status-badge">{{ states[order.estadoPedido] }}</p>
+        <p>{{ order.ubicacionEntrega || 'Sin ubicación adicional' }}</p>
+        @if (order.instrucciones) {
+          <p><strong>Instrucciones:</strong> {{ order.instrucciones }}</p>
+        }
+        <ul>
+          @for (line of order.detalles; track $index) {
+            <li>
+              {{ line.cantidad }} × {{ line.platillo }}
+              <strong>{{ line.total | currency: 'USD' }}</strong>
+              @if (line.instrucciones) {
+                <p>Nota: {{ line.instrucciones }}</p>
+              }
+            </li>
+          }
+        </ul>
+        <p>
+          Total con impuestos: <strong>{{ order.total | currency: 'USD' }}</strong>
+        </p>
+        @if (!pending()) {
+          <div class="reception-actions">
+            @if (next(order); as target) {
+              <button
+                class="action primary"
+                type="button"
+                [disabled]="busy() || uncertain()"
+                (click)="prepare('advance')"
+              >
+                {{ target === 6 ? 'Confirmar entrega y cargo' : 'Pasar a ' + states[target] }}
+              </button>
+            }
+            @if (order.estadoPedido <= 2) {
+              <button
+                class="action secondary"
+                type="button"
+                [disabled]="busy() || uncertain()"
+                (click)="prepare('cancel')"
+              >
+                Cancelar pedido
+              </button>
+            }
+          </div>
+        } @else {
+          <section class="confirmation" aria-label="Confirmar operación">
+            <h3>
+              {{ pending() === 'cancel' ? 'Cancelar este pedido' : 'Confirmar cambio de estado' }}
+            </h3>
+            @if (pending() === 'cancel') {
+              <label class="field"
+                >Motivo de cancelación<textarea
+                  maxlength="250"
+                  [ngModel]="reason()"
+                  (ngModelChange)="reason.set($event)"
+                  [disabled]="busy()"
+                ></textarea>
+              </label>
+            } @else {
+              <p>
+                El pedido pasará a <strong>{{ states[next(order)!] }}</strong
+                >.
+              </p>
+              @if (next(order) === 6) {
+                <p>
+                  Confirmá solamente después de entregar. El servidor registrará el cargo en la
+                  cuenta del cliente.
+                </p>
+              }
+            }
+            <div class="reception-actions">
+              <button class="action primary" type="button" [disabled]="busy()" (click)="perform()">
+                {{ busy() ? 'Guardando…' : 'Confirmar' }}</button
+              ><button
+                class="action secondary"
+                type="button"
+                [disabled]="busy()"
+                (click)="pending.set(null)"
+              >
+                Volver
+              </button>
+            </div>
+          </section>
+        }
+        <details>
+          <summary>Historial de estados</summary>
+          <ul>
+            @for (entry of order.historial; track $index) {
+              <li>
+                {{ entry.fechaUtc | date: 'short' }} · {{ states[entry.estadoNuevo] }}
+                @if (entry.motivo) {
+                  · {{ entry.motivo }}
+                }
+              </li>
+            } @empty {
+              <li>No hay cambios registrados.</li>
+            }
+          </ul>
+        </details>
+      } @else {
+        <h2>Detalle y acciones</h2>
+        <p>
+          Seleccioná un pedido para revisar los platillos, las instrucciones y el siguiente paso.
+        </p>
+      }
+    </section>
+  </div>
+</section>

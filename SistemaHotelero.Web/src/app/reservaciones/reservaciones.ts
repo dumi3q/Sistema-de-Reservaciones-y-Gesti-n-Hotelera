@@ -1,191 +1,118 @@
+import { normalizeReceptionSearch } from '../core/recepcion/recepcion-search';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import {
-  ChangeDetectorRef,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import {
-  DemoReservation,
-  ReservationDraft,
-  ReservationStatus,
-  normalizeReservationSearch,
-} from '../core/demo/reservation-demo';
-
-import { readReservationDraft } from '../core/demo/reservation-selection';
-import { ContactoHuesped } from '../shared/contacto-huesped/contacto-huesped';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { bookingStatus } from '../../../../ContratosFrontend/hospedaje.models';
+import type { HotelBooking } from '../../../../ContratosFrontend/hospedaje.models';
+import type { BookingHistory, HotelClient } from '../../../../ContratosFrontend/recepcion.models';
+import { AuthSessionService } from '../core/auth/auth-session.service';
+import { RecepcionApiService } from '../core/recepcion/recepcion-api.service';
+import { RecepcionOperationsFacade } from '../core/recepcion/recepcion-operations.facade';
+import { ContactoCliente } from '../shared/contacto-cliente/contacto-cliente';
+import { RecepcionOperacion } from '../shared/recepcion-operacion/recepcion-operacion';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Permite buscar reservas, preparar una nueva desde el selector y actualizar su estado.
- * HotelDemoService conserva los datos de la operación.
- */
+/** Listado operativo y detalle de reservas reales; coordina las operaciones de recepción con su fachada. */
 @Component({
   selector: 'app-reservaciones',
-  imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RouterLink, Skeleton, ContactoHuesped],
+  providers: [RecepcionOperationsFacade],
+  imports: [
+    CurrencyPipe,
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    ContactoCliente,
+    RecepcionOperacion,
+    Skeleton,
+  ],
   templateUrl: './reservaciones.html',
-  styleUrls: ['../shared/explorer.css', './reservaciones.css'],
+  styleUrls: [
+    '../shared/explorer.css',
+    '../shared/recepcion.css',
+    '../shared/recepcion-layout.css',
+  ],
 })
 export class Reservaciones {
-  private readonly changeDetector = inject(ChangeDetectorRef);
-  private readonly demo = inject(HotelDemoService);
-  readonly loading = this.demo.reservationsLoading;
-
-  /** Carga las reservas que se muestran en recepción. */
-  ngOnInit() {
-    void this.demo.loadReservations();
-  }
-
+  readonly ops = inject(RecepcionOperationsFacade);
+  readonly auth = inject(AuthSessionService);
+  private readonly api = inject(RecepcionApiService);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
-  private readonly detail = viewChild.required<ElementRef<HTMLDialogElement>>('detail');
-
-  readonly statuses: ReservationStatus[] = [
-    'Pendiente',
-    'Confirmada',
-    'Alojado',
-    'Finalizada',
-    'Cancelada',
-  ];
-  readonly summary = [
-    { label: 'Total registradas', status: '' },
-    { label: 'Por confirmar', status: 'Pendiente' },
-    { label: 'Confirmadas', status: 'Confirmada' },
-    { label: 'En estadía', status: 'Alojado' },
-  ];
-  readonly reservations = this.demo.reservations;
   readonly query = signal(this.route.snapshot.queryParamMap.get('buscar') ?? '');
-  readonly status = signal('');
-  readonly selected = signal<DemoReservation | null>(null);
-  readonly cancelRequested = signal(false);
-  readonly feedback = signal('');
-  readonly error = signal('');
-  readonly guest = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(100)],
-  });
-
-  readonly draft = signal(this.readDraft());
-
-  /** Habitación que corresponde a la selección del borrador. */
-  readonly draftRoom = computed(() =>
-    this.demo.rooms.find((room) => room.id === this.draft()?.roomId),
-  );
-
-  /** Subtotal del borrador con la tarifa cotizada y las noches elegidas. */
-  readonly draftTotal = computed(() => {
-    const draft = this.draft();
-    const room = this.draftRoom();
-    if (!draft || !room) {
-      return 0;
-    }
-    return (
-      (this.demo.quoteRoomPrice(room, draft.start) *
-        (Date.parse(draft.end) - Date.parse(draft.start))) /
-      86400000
-    );
-  });
-
-  /** Reservas que coinciden con el estado y el texto buscado. */
-  readonly filtered = computed(() => {
-    const query = normalizeReservationSearch(this.query().trim());
-    return this.reservations()
-      .filter((item) => !this.status() || item.status === this.status())
-      .filter((item) =>
-        normalizeReservationSearch(`${item.id} ${item.guest} ${item.roomId}`).includes(query),
-      )
-      .sort(
-        (first, second) =>
-          first.start.localeCompare(second.start) || first.id.localeCompare(second.id),
+  readonly statusFilter = signal('active');
+  readonly status = bookingStatus;
+  readonly selected = signal<HotelBooking | null>(null);
+  readonly client = signal<HotelClient | null>(null);
+  readonly history = signal<BookingHistory[]>([]);
+  readonly detailLoading = signal(false);
+  readonly page = signal(1);
+  private selectionGeneration = 0;
+  readonly filtered = computed(() =>
+    this.ops.bookings().filter((b) => {
+      const filter = this.statusFilter();
+      return (
+        (filter === 'all' || (filter === 'active' ? b.estado <= 3 : b.estado === Number(filter))) &&
+        normalizeReceptionSearch(
+          [b.codigo, b.clienteNombre, ...b.habitaciones.map((h) => h.habitacion)].join(' '),
+        ).includes(normalizeReceptionSearch(this.query()))
       );
-  });
+    }),
+  );
+  readonly rows = computed(() => this.filtered().slice((this.page() - 1) * 15, this.page() * 15));
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.filtered().length / 15)));
 
-  /** Cuenta las reservas de un estado para los indicadores del listado. */
-  count(status: string): number {
-    return status
-      ? this.reservations().filter((item) => item.status === status).length
-      : this.reservations().length;
-  }
-
-  /** Selecciona una reserva y abre su diálogo de detalle. */
-  showDetail(item: DemoReservation) {
-    this.selected.set(item);
-    this.cancelRequested.set(false);
-    this.error.set('');
-    this.changeDetector.detectChanges();
-    this.detail().nativeElement.showModal();
-  }
-
-  /** Cierra el diálogo de la reserva seleccionada. */
-  closeDetail() {
-    this.detail().nativeElement.close();
-  }
-
-  /** Solicita al servicio un cambio de estado y actualiza el detalle mostrado. */
-  updateStatus(status: ReservationStatus) {
-    const item = this.selected();
-    if (!item) {
-      return;
-    }
-    const updated = this.demo.updateReservation(item.id, status);
-    if (!updated) {
-      this.error.set('Este cambio de estado ya no está disponible.');
-      return;
-    }
-    this.selected.set(updated);
-    this.cancelRequested.set(false);
-    this.error.set('');
-    this.feedback.set(`Se actualizó la reservación ${updated.id} en la demo.`);
-  }
-
-  /** Valida el nombre del huésped y guarda la reserva del borrador en HotelDemoService. */
-  createReservation() {
-    const draft = this.draft();
-    const guest = this.guest.value.trim();
-    if (!guest || this.guest.invalid) {
-      this.guest.markAsTouched();
-      return;
-    }
-    if (!draft) {
-      return;
-    }
-    const created = this.demo.createReservation(draft, guest);
-    if (!created) {
-      this.error.set('La habitación ya no está disponible para esa selección. Vuelve al selector.');
-      return;
-    }
-    this.query.set('');
-    this.status.set('');
-    this.feedback.set(`Reservación ${created.id} creada en la demo.`);
-    this.clearDraft();
-    this.showDetail(created);
-  }
-
-  /** Limpia el borrador y retira sus datos de la URL sin saltar al inicio de la página. */
-  clearDraft() {
-    this.draft.set(null);
-    this.error.set('');
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: {},
-      replaceUrl: true,
-      scroll: 'manual',
+  /** Recarga el detalle tras una operación sin volver a ejecutar la acción registrada. */
+  constructor() {
+    effect(() => {
+      this.ops.revision();
+      untracked(() => {
+        this.page.set(Math.min(this.page(), this.pages()));
+        const id = this.selected()?.id;
+        if (id) void this.open(id);
+      });
     });
   }
 
-  /** Lee y valida la selección enviada por el selector de habitaciones. */
-  private readDraft(): ReservationDraft | null {
-    const draft = readReservationDraft(this.route.snapshot.queryParamMap);
-    if (!draft) {
-      return null;
+  /** Carga el listado y recupera una selección procedente de la ficha de cliente. */
+  async ngOnInit(): Promise<void> {
+    await this.ops.load();
+    const id = Number(this.route.snapshot.queryParamMap.get('reserva'));
+    if (id) await this.open(id);
+  }
+
+  /** Recupera detalle, contacto e historial; descarta respuestas de una selección anterior. */
+  async open(id: number): Promise<void> {
+    const generation = ++this.selectionGeneration;
+    this.detailLoading.set(true);
+    this.selected.set(null);
+    this.client.set(null);
+    this.history.set([]);
+    this.ops.error.set('');
+    try {
+      const [booking, history] = await Promise.all([this.api.booking(id), this.api.history(id)]);
+      if (generation !== this.selectionGeneration) return;
+      this.selected.set(booking);
+      this.history.set(history);
+      if (this.auth.can('Clientes.Gestionar')) {
+        const client = await this.api.client(booking.clienteId);
+        if (generation === this.selectionGeneration) this.client.set(client);
+      }
+    } catch (error) {
+      if (generation === this.selectionGeneration) this.ops.error.set(apiFailure(error).message);
+    } finally {
+      if (generation === this.selectionGeneration) this.detailLoading.set(false);
     }
-    const room = this.demo.rooms.find((item) => item.id === draft.roomId);
-    return room && this.demo.isAvailable(room, draft.start, draft.end, draft.guests) ? draft : null;
+  }
+
+  /** Vuelve a consultar estados después de una operación o una respuesta perdida. */
+  async refresh(): Promise<void> {
+    await this.ops.load();
+  }
+
+  /** Aplica un filtro sin conservar una página fuera de su nuevo resultado. */
+  filter(status: string): void {
+    this.statusFilter.set(status);
+    this.page.set(1);
   }
 }

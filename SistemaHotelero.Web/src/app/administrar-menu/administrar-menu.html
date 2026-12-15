@@ -8,15 +8,32 @@
     <button
       class="action primary"
       type="button"
-      [disabled]="loading()"
+      [disabled]="loading() || busy() || uncertain()"
       (click)="edit(); editor.scrollIntoView({ block: 'nearest' })"
     >
       Nuevo platillo
     </button>
   </header>
   <app-admin-nav />
+  <button class="action secondary" type="button" [disabled]="busy() || loading()" (click)="load()">
+    Actualizar catálogo
+  </button>
+  @if (uncertain()) {
+    <p class="form-error" role="alert">
+      La respuesta del guardado no llegó. Actualizá y revisá el catálogo antes de crear o guardar
+      otra vez.
+    </p>
+  }
+  @if (error() && !selected() && !creating()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+  }
+  @if (notice() && !selected() && !creating()) {
+    <p class="form-message" role="status">{{ notice() }}</p>
+  }
+
   <p class="demo-note-inline">
-    Los cambios se reflejan en el menú público y en pedidos nuevos de la demo.
+    Los cambios se guardan en SQL y se aplican a cotizaciones y pedidos nuevos. Los pedidos
+    existentes conservan su precio.
     <a routerLink="/visitar/restaurante">Ver menú público</a>
   </p>
 
@@ -36,8 +53,8 @@
           >Categoría
           <select #categorySelect (change)="category.set(categorySelect.value)">
             <option value="">Todas</option>
-            @for (entry of categories; track entry) {
-              <option [value]="entry">{{ entry }}</option>
+            @for (entry of categories(); track entry.id) {
+              <option [value]="entry.nombre">{{ entry.nombre }}</option>
             }
           </select>
         </label>
@@ -54,6 +71,7 @@
             <button
               class="work-choice"
               type="button"
+              [disabled]="busy() || uncertain()"
               [attr.aria-pressed]="selectedId() === item.id"
               (click)="edit(item); editor.scrollIntoView({ block: 'nearest' })"
             >
@@ -85,20 +103,20 @@
         <form class="admin-form" [formGroup]="form" (ngSubmit)="save()">
           <div class="work-scroll form-fields">
             <label class="field"
-              >Nombre<input type="text" maxlength="80" formControlName="name"
+              >Nombre<input type="text" maxlength="100" formControlName="name"
             /></label>
             <label class="field"
               >Descripción<textarea
                 rows="3"
-                maxlength="300"
+                maxlength="500"
                 formControlName="description"
               ></textarea>
             </label>
             <label class="field"
               >Categoría
-              <select formControlName="category">
-                @for (entry of categories; track entry) {
-                  <option [value]="entry">{{ entry }}</option>
+              <select formControlName="category" aria-label="Categoría del platillo">
+                @for (entry of categories(); track entry.id) {
+                  <option [value]="entry.id">{{ entry.nombre }}</option>
                 }
               </select>
             </label>
@@ -125,12 +143,14 @@
             >
           </div>
           <div class="work-footer">
-            <button class="action primary" type="submit">Guardar platillo</button>
+            <button class="action primary" type="submit" [disabled]="busy() || uncertain()">
+              {{ busy() ? 'Guardando…' : 'Guardar platillo' }}
+            </button>
             @if (selected(); as item) {
               <button
                 class="action secondary"
                 type="button"
-                [disabled]="form.pristine"
+                [disabled]="form.pristine || busy() || uncertain()"
                 (click)="edit(item); editor.scrollIntoView({ block: 'nearest' })"
               >
                 Descartar

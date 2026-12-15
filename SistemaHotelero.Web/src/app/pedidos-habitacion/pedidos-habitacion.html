@@ -1,161 +1,302 @@
 <section class="page" aria-labelledby="room-orders-title" [attr.aria-busy]="loading()">
   <header class="page-heading">
     <div>
-      <h1 id="room-orders-title">{{ staff ? 'Pedidos a habitación' : 'Mis pedidos' }}</h1>
-      <p>
-        {{
-          staff
-            ? 'Gestiona los pedidos enviados desde las habitaciones.'
-            : 'Revisa tu carrito y consulta el estado de tus pedidos.'
-        }}
-      </p>
+      <h1 id="room-orders-title">Mi carrito y pedidos a habitación</h1>
+      <p>Revisá tu habitación, cotizá y confirmá el total antes de enviar.</p>
     </div>
-    <a
-      class="action secondary"
-      [routerLink]="staff ? '/explorar/restaurante/pedidos' : '/visitar/servicio-habitacion'"
-    >
-      {{ staff ? 'Ver comandas de mesa' : 'Volver a servicio a la habitación' }}
-    </a>
+    <a class="action secondary" routerLink="/visitar/servicio-habitacion">Agregar platillos</a>
   </header>
-  <p class="demo-note-inline">
-    Pedidos de prueba en USD. El cargo se registra en la cuenta de la habitación al entregar.
-  </p>
-  <p class="notice" role="status">{{ message() }}</p>
-  <div class="orders-grid" [class.queue]="staff">
-    @if (!staff) {
-      <section class="reception-panel work-pane" aria-label="Carrito">
-        <div class="work-heading">
-          <h2>Carrito · {{ demo.count() }}</h2>
-        </div>
-        <div class="work-scroll" tabindex="0" role="region" aria-label="Platillos del carrito">
-          @if (loading()) {
-            <div class="loading-rows">
-              <app-skeleton [height]="52" /><app-skeleton [height]="52" />
-            </div>
-          } @else {
-            @for (line of demo.cart(); track line.id) {
-              <div class="line-item">
-                <div>
-                  <strong>{{ line.label }}</strong
-                  ><small>{{
-                    line.available ? (line.unitCents / 100 | currency: 'USD') : 'Agotado'
-                  }}</small>
-                </div>
-                <div class="quantity">
-                  <button
-                    class="action secondary"
-                    type="button"
-                    [attr.aria-label]="'Quitar ' + line.label"
-                    (click)="demo.adjust(line.id, -1)"
-                  >
-                    −
-                  </button>
-                  <span>{{ line.quantity }}</span>
-                  <button
-                    class="action secondary"
-                    type="button"
-                    [disabled]="!line.available || line.quantity === 99"
-                    [attr.aria-label]="'Agregar ' + line.label"
-                    (click)="demo.adjust(line.id, 1)"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            } @empty {
-              <p class="empty">Agrega platillos desde el menú para preparar tu pedido.</p>
-            }
-          }
-        </div>
-        @if (!loading() && demo.cart().length) {
-          <div class="work-footer">
-            <p class="work-total">
-              Subtotal <strong>{{ cartTotal() | currency: 'USD' }}</strong>
+  @if (cart.message()) {
+    <p class="notice" role="status">{{ cart.message() }}</p>
+  }
+  @if (error() || cart.error()) {
+    <p class="error-message" role="alert">{{ error() || cart.error() }}</p>
+  }
+  @if (cart.uncertain()) {
+    <section class="uncertain" role="alert">
+      <h2>Revisá si el pedido ya se registró</h2>
+      <p>
+        La respuesta no llegó. No vuelvas a enviarlo sin revisar el historial. Actualizá y abrí los
+        pedidos recientes; si ya aparece, conservá ese pedido.
+      </p>
+      <button class="action secondary" type="button" [disabled]="loading()" (click)="load()">
+        Actualizar historial</button
+      ><button class="action secondary" type="button" [disabled]="loading()" (click)="cart.reset()">
+        Ya revisé mis pedidos, descartar borrador
+      </button>
+    </section>
+  }
+  <div class="orders-grid">
+    <section class="reception-panel" aria-label="Carrito">
+      <h2>
+        {{ cart.editing() ? 'Editar pedido #' + cart.editing()!.id : 'Carrito' }} ·
+        {{ cart.count() }} productos
+      </h2>
+      @if (loading()) {
+        <div role="status" aria-label="Cargando carrito"><app-skeleton [height]="100" /></div>
+      } @else {
+        @for (line of cart.rows(); track line.id) {
+          <article class="cart-line">
+            <strong>{{ line.nombre }}</strong>
+            <p>
+              {{
+                line.dish?.disponible
+                  ? (line.dish!.precio | currency: 'USD') + ' por unidad, antes de impuestos'
+                  : 'Ya no está disponible. Quitá este platillo para continuar.'
+              }}
             </p>
-            @if (demo.activeStays().length) {
-              <label class="field"
-                >Habitación
-                <select #room [value]="stayId()" (change)="stayId.set(room.value)">
-                  @for (stay of demo.activeStays(); track stay.id) {
-                    <option [value]="stay.id">{{ stay.roomId }}</option>
-                  }
-                </select>
-              </label>
+            <div class="quantity">
               <button
-                class="action primary"
+                class="action secondary"
                 type="button"
-                [disabled]="unavailable()"
-                (click)="submit()"
+                [attr.aria-label]="'Quitar ' + line.nombre"
+                [disabled]="cart.busy() || cart.uncertain()"
+                (click)="cart.adjust(line.id, -1)"
               >
-                Enviar pedido
+                −</button
+              ><span>{{ line.cantidad }}</span
+              ><button
+                class="action secondary"
+                type="button"
+                [attr.aria-label]="'Agregar ' + line.nombre"
+                [disabled]="
+                  !line.dish?.disponible || line.cantidad >= 99 || cart.busy() || cart.uncertain()
+                "
+                (click)="cart.adjust(line.id, 1)"
+              >
+                +
               </button>
-              @if (unavailable()) {
-                <small>Quita los platillos agotados para continuar.</small>
-              }
+            </div>
+            <label class="field"
+              >Indicaciones para {{ line.nombre
+              }}<input
+                maxlength="300"
+                [ngModel]="line.instrucciones"
+                (ngModelChange)="cart.note(line.id, $event)"
+                [disabled]="cart.busy() || cart.uncertain()"
+                placeholder="Por ejemplo: sin sal"
+            /></label>
+          </article>
+        } @empty {
+          <p class="empty">
+            Tu carrito está vacío. Agregá platillos desde servicio a la habitación.
+          </p>
+        }
+        @if (cart.count()) {
+          @if (!cart.editing()) {
+            @if (stays().length) {
+              <label class="field"
+                >Habitación de entrega<select
+                  [ngModel]="cart.stayId()"
+                  (ngModelChange)="cart.stayId.set(+$event)"
+                  [disabled]="cart.busy() || cart.uncertain()"
+                >
+                  @for (stay of stays(); track stay.estadiaId) {
+                    <option [ngValue]="stay.estadiaId">
+                      {{ stay.edificio }} · Habitación {{ stay.habitacion }}
+                    </option>
+                  }
+                </select></label
+              >
             } @else {
-              <p class="checkout-note">
-                El servicio a habitación se habilita después del check-in en recepción.
+              <p class="uncertain">
+                Necesitás una estadía con check-in registrado para pedir.
                 <a routerLink="/visitar/mis-reservaciones">Ver mis reservaciones</a>
               </p>
             }
-          </div>
-        }
-      </section>
-    }
-
-    <section class="reception-panel work-pane" aria-label="Pedidos a habitación">
-      <div class="work-heading">
-        <h2>{{ staff ? 'Cola de pedidos' : 'Historial de pedidos' }}</h2>
-      </div>
-      <div class="work-scroll" tabindex="0" role="region" aria-label="Listado de pedidos">
-        @if (loading()) {
-          <div class="loading-rows" role="status" aria-label="Cargando pedidos">
-            <app-skeleton [height]="72" /><app-skeleton [height]="72" />
-          </div>
-        } @else {
-          @for (order of demo.orders(); track order.id) {
-            <article class="order-card">
-              <div class="detail-head">
-                <div>
-                  <strong>{{ order.id }}</strong
-                  ><small>Habitación {{ order.room }}</small>
-                </div>
-                <span class="badge" [attr.data-status]="order.status">{{ order.status }}</span>
-              </div>
-              <ul>
-                @for (line of order.lines; track $index) {
-                  <li>{{ line.quantity }} × {{ line.label }}</li>
-                }
-              </ul>
-              <p>
-                Subtotal <strong>{{ total(order.lines) / 100 | currency: 'USD' }}</strong>
-              </p>
-              @if (staff && order.status !== 'Entregado' && order.status !== 'Cancelado') {
-                <div class="order-actions">
-                  <button class="action primary" type="button" (click)="advance(order.id)">
-                    {{
-                      order.status === 'Recibido'
-                        ? 'Empezar preparación'
-                        : order.status === 'Listo'
-                          ? 'Confirmar entrega y cargo'
-                          : 'Marcar listo'
-                    }}
-                  </button>
-                  <button class="action secondary" type="button" (click)="cancel(order.id)">
-                    Cancelar pedido
-                  </button>
-                </div>
-              } @else if (!staff && order.status === 'Recibido') {
-                <button class="action secondary" type="button" (click)="cancel(order.id)">
-                  Cancelar pedido
-                </button>
-              }
-            </article>
-          } @empty {
-            <p class="empty">Todavía no hay pedidos a habitación.</p>
+          } @else {
+            <p>Se conserva la habitación y la cuenta del pedido original.</p>
           }
+          <label class="field"
+            >Indicaciones generales<textarea
+              maxlength="500"
+              [ngModel]="cart.instructions()"
+              (ngModelChange)="cart.instructions.set($event)"
+              [disabled]="cart.busy() || cart.uncertain()"
+            ></textarea>
+          </label>
+          <p>
+            Subtotal orientativo: <strong>{{ cart.subtotal() | currency: 'USD' }}</strong>
+          </p>
+          @if (cart.quote(); as quote) {
+            <div class="quote" aria-label="Cotización del pedido">
+              <p>Subtotal: {{ quote.subtotal | currency: 'USD' }}</p>
+              <p>Impuestos: {{ quote.impuestos | currency: 'USD' }}</p>
+              <p>
+                Total a confirmar: <strong>{{ quote.total | currency: 'USD' }}</strong>
+              </p>
+              <p>El cargo se registra en tu cuenta cuando recibís el pedido.</p>
+            </div>
+            <button
+              class="action primary"
+              type="button"
+              [disabled]="cart.busy() || cart.uncertain()"
+              (click)="submit()"
+            >
+              {{
+                cart.busy()
+                  ? 'Guardando…'
+                  : cart.editing()
+                    ? 'Confirmar cambios del pedido'
+                    : 'Confirmar y enviar pedido'
+              }}
+            </button>
+          } @else {
+            <button
+              class="action primary"
+              type="button"
+              [disabled]="
+                cart.busy() ||
+                cart.uncertain() ||
+                cart.unavailable() ||
+                (!cart.editing() && !stays().length)
+              "
+              (click)="cart.price()"
+            >
+              {{ cart.busy() ? 'Consultando…' : 'Calcular total con impuestos' }}
+            </button>
+          }
+          <button
+            class="action secondary"
+            type="button"
+            [disabled]="cart.busy() || cart.uncertain()"
+            (click)="cart.reset()"
+          >
+            {{ cart.editing() ? 'Dejar de editar' : 'Vaciar carrito' }}
+          </button>
         }
+      }
+    </section>
+    <section class="reception-panel" aria-label="Mis pedidos">
+      <div class="work-heading">
+        <h2>Mis pedidos a habitación</h2>
+        <button
+          class="action secondary"
+          type="button"
+          [disabled]="loading() || cart.busy() || writing()"
+          (click)="load()"
+        >
+          Actualizar
+        </button>
       </div>
+      @if (loading()) {
+        <div role="status" aria-label="Cargando pedidos"><app-skeleton [height]="100" /></div>
+      } @else {
+        @for (order of orders(); track order.id) {
+          <button
+            type="button"
+            class="history-row"
+            [disabled]="cart.busy() || writing()"
+            (click)="open(order)"
+          >
+            <span
+              ><strong>Pedido #{{ order.id }}</strong
+              ><small>{{ order.fechaPedidoUtc | date: 'short' }}</small></span
+            ><span>{{ states[order.estadoPedido] }} · {{ order.total | currency: 'USD' }}</span>
+          </button>
+        } @empty {
+          <p class="empty">No hay pedidos en esta página.</p>
+        }
+        <nav class="reception-pages" aria-label="Historial paginado">
+          <button
+            class="action secondary"
+            type="button"
+            [disabled]="page() === 1 || cart.busy() || writing()"
+            (click)="paginate(-1)"
+          >
+            Anterior</button
+          ><span>Página {{ page() }}</span
+          ><button
+            class="action secondary"
+            type="button"
+            [disabled]="orders().length < 20 || cart.busy() || writing()"
+            (click)="paginate(1)"
+          >
+            Siguiente
+          </button>
+        </nav>
+      }
+      @if (detailLoading()) {
+        <app-skeleton [height]="100" />
+      }
+      @if (selected(); as order) {
+        <article class="order-card" aria-label="Detalle del pedido">
+          <h3>Pedido #{{ order.id }} · {{ states[order.estadoPedido] }}</h3>
+          <p>{{ order.ubicacionEntrega }}</p>
+          <p>{{ order.instrucciones }}</p>
+          <ul>
+            @for (line of order.detalles; track $index) {
+              <li>
+                {{ line.cantidad }} × {{ line.platillo }} · {{ line.total | currency: 'USD' }}
+                @if (line.instrucciones) {
+                  <p>{{ line.instrucciones }}</p>
+                }
+              </li>
+            }
+          </ul>
+          @if (order.estadoPedido <= 2 && !cart.uncertain()) {
+            <div class="order-actions">
+              <button
+                class="action secondary"
+                type="button"
+                [disabled]="cart.count() > 0 || cart.busy() || writing()"
+                (click)="edit(order)"
+              >
+                Editar pedido</button
+              ><button
+                class="action secondary"
+                type="button"
+                [disabled]="cart.busy() || writing()"
+                (click)="cancelling.set(true); cancelReason.set('')"
+              >
+                Cancelar pedido
+              </button>
+            </div>
+            @if (cart.count()) {
+              <small>Terminá o descartá el borrador del carrito para editar este pedido.</small>
+            }
+          }
+          @if (cancelling()) {
+            <section class="uncertain" aria-label="Confirmar cancelación">
+              <label class="field"
+                >Motivo de cancelación<textarea
+                  maxlength="250"
+                  [ngModel]="cancelReason()"
+                  (ngModelChange)="cancelReason.set($event)"
+                  [disabled]="writing()"
+                ></textarea></label
+              ><button
+                class="action primary"
+                type="button"
+                [disabled]="writing()"
+                (click)="cancel()"
+              >
+                Confirmar cancelación</button
+              ><button
+                class="action secondary"
+                type="button"
+                [disabled]="writing()"
+                (click)="cancelling.set(false)"
+              >
+                Volver
+              </button>
+            </section>
+          }
+          <details>
+            <summary>Historial del pedido</summary>
+            <ul>
+              @for (entry of order.historial; track $index) {
+                <li>
+                  {{ entry.fechaUtc | date: 'short' }} · {{ states[entry.estadoNuevo] }}
+                  {{ entry.motivo }}
+                </li>
+              } @empty {
+                <li>Sin cambios de estado todavía.</li>
+              }
+            </ul>
+          </details>
+        </article>
+      }
     </section>
   </div>
 </section>

@@ -9,6 +9,8 @@ export interface MobileRoom {
   adults: number;
   children: number;
   amenities: string[];
+  photosAreIllustrative?: boolean;
+  photos?: string[];
   description: string;
   price: number;
   maintenance: boolean;

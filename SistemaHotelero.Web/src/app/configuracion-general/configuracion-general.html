@@ -1,58 +1,214 @@
-<section class="page" aria-labelledby="settings-title">
+<section
+  class="page"
+  aria-labelledby="settings-title"
+  [attr.aria-busy]="state.loading() || state.busy()"
+>
   <header class="page-heading">
     <div>
+      <p class="eyebrow">ADMINISTRACIÓN</p>
       <h1 id="settings-title">Configuración general</h1>
-      <p>Define los horarios del hotel y el anticipo que se muestra al reservar.</p>
+      <p>Parámetros reales de reservas, salida y vigencias tributarias.</p>
     </div>
+    <button class="action secondary" (click)="load()" [disabled]="state.loading() || state.busy()">
+      Actualizar configuración
+    </button>
   </header>
   <app-admin-nav />
-  <p class="demo-note-inline">
-    Los cambios se aplican en el resumen de reserva de la demo y se reinician al recargar.
-  </p>
-  <form class="reception-panel settings" [formGroup]="form" (ngSubmit)="save()">
-    <h2>Horarios y reservaciones</h2>
-    <div class="settings-fields">
-      <label class="field">Hora de check-in<input type="time" formControlName="checkIn" /></label>
-      <label class="field">Hora de check-out<input type="time" formControlName="checkOut" /></label>
-      <label class="field"
-        >Regla de anticipo
-        <select formControlName="depositMode">
-          <option value="Porcentaje">Porcentaje de la estadía</option>
-          <option value="PrimeraNoche">Primera noche</option>
-          <option value="SinAnticipo">Sin anticipo</option>
-        </select>
-      </label>
-      @if (form.controls.depositMode.value === 'Porcentaje') {
-        <label class="field"
-          >Anticipo (%)<input type="number" min="0" max="100" step="any" formControlName="deposit"
-        /></label>
-      }
+  @if (!state.allowed()) {
+    <p role="alert">Esta sección requiere una cuenta administradora.</p>
+  } @else {
+    @if (state.error()) {
+      <p class="inventory-feedback error" role="alert">{{ state.error() }}</p>
+    }
+    @if (state.notice()) {
+      <p class="inventory-feedback" role="status">{{ state.notice() }}</p>
+    }
+    <div class="inventory-tabs" aria-label="Secciones de configuración">
+      <button
+        [class.active]="tab() === 'Parámetros'"
+        [attr.aria-pressed]="tab() === 'Parámetros'"
+        (click)="tab.set('Parámetros')"
+        [disabled]="state.busy()"
+      >
+        Parámetros del hotel</button
+      ><button
+        [class.active]="tab() === 'Impuestos'"
+        [attr.aria-pressed]="tab() === 'Impuestos'"
+        (click)="tab.set('Impuestos')"
+        [disabled]="state.busy()"
+      >
+        Impuestos y vigencias
+      </button>
     </div>
-    <h2>Impuestos de referencia</h2>
-    <div class="settings-fields">
-      <label class="field"
-        >Hospedaje (%)<input
-          type="number"
-          min="0"
-          max="100"
-          step="any"
-          formControlName="lodgingTax"
-      /></label>
-      <label class="field"
-        >Restaurante (%)<input
-          type="number"
-          min="0"
-          max="100"
-          step="any"
-          formControlName="restaurantTax"
-      /></label>
-    </div>
-    <p>Valores de referencia. Los cobros simulados se calculan sobre el subtotal.</p>
-    <p>Zona horaria del hotel: Costa Rica · Moneda: USD</p>
-    <div class="settings-actions">
-      <button class="action primary" type="submit">Guardar configuración</button>
-      <button class="action secondary" type="button" (click)="reset()">Restaurar valores</button>
-    </div>
-    <p class="notice" role="status">{{ message() }}</p>
-  </form>
+    @if (state.loading()) {
+      <app-skeleton [height]="360" />
+    } @else if (tab() === 'Parámetros') {
+      <section class="reception-panel inventory-editor" aria-label="Parámetros operativos">
+        <form (submit)="$event.preventDefault(); save()">
+          <fieldset [disabled]="!state.ready() || state.busy() || state.uncertain()">
+            <div class="settings-real-grid">
+              @for (item of settings(); track item.clave) {
+                <label class="field"
+                  >{{ labels[item.clave] || item.clave }}
+                  @if (!item.editable) {
+                    <input [value]="item.valor" readonly /><small
+                      >Solo lectura · {{ item.descripcion }}</small
+                    >
+                  } @else if (item.clave === 'AnticipoTipo') {
+                    <select
+                      #deposit
+                      [value]="draft()[item.clave]"
+                      (change)="change(item.clave, deposit.value)"
+                    >
+                      <option value="Porcentaje">Porcentaje del total</option>
+                      <option value="PrimeraNoche">Primera noche</option>
+                    </select>
+                  } @else if (item.clave === 'HoraCheckOut') {
+                    <input
+                      #time
+                      type="time"
+                      [value]="draft()[item.clave]"
+                      (input)="change(item.clave, time.value)"
+                      required
+                    />
+                  } @else {
+                    <input
+                      #value
+                      type="text"
+                      [attr.inputmode]="item.clave === 'PrefijoReserva' ? 'text' : 'decimal'"
+                      maxlength="500"
+                      [value]="draft()[item.clave]"
+                      (input)="change(item.clave, value.value)"
+                      required
+                    />
+                  }
+                  @if (item.editable) {
+                    <small>{{ item.descripcion }}</small>
+                  }
+                </label>
+              } @empty {
+                <p>No se pudieron cargar parámetros. Actualizá la configuración.</p>
+              }
+            </div>
+            <p>
+              El porcentaje se usa solo cuando el anticipo es porcentual. La hora de entrada
+              mostrada es un dato de referencia de solo lectura.
+            </p>
+            <div class="inventory-actions">
+              <button class="action primary" type="submit" [disabled]="!settings().length">
+                Guardar configuración</button
+              ><button class="action secondary" type="button" (click)="reset()">
+                Descartar cambios sin guardar
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+    } @else {
+      <div class="work-grid inventory-grid">
+        <section class="reception-panel work-pane" aria-label="Vigencias tributarias">
+          <div class="work-heading">
+            <h2>Impuestos registrados</h2>
+            <p>Las fechas de inicio y final están incluidas.</p>
+          </div>
+          <div
+            class="work-scroll inventory-editor"
+            tabindex="0"
+            role="region"
+            aria-label="Listado de impuestos"
+          >
+            @for (item of taxes(); track item.id) {
+              <article class="inventory-row">
+                <div>
+                  <h3>{{ item.nombre }} · {{ item.porcentaje }}%</h3>
+                  <p>
+                    {{ item.ambito === 1 ? 'Hospedaje' : 'Restaurante' }} ·
+                    {{ item.activo ? 'Activo' : 'Inactivo' }}
+                  </p>
+                  <p>{{ item.vigenteDesde }} → {{ item.vigenteHasta || 'Sin fecha final' }}</p>
+                  @if (item.activo) {
+                    @if (closeId() === item.id) {
+                      <label class="field"
+                        >Último día de vigencia<input
+                          #date
+                          type="date"
+                          [value]="until()"
+                          (input)="until.set(date.value)" /></label
+                      ><button
+                        class="action secondary"
+                        (click)="closeTax(item)"
+                        [disabled]="!until() || state.busy() || state.uncertain()"
+                      >
+                        Confirmar cierre de vigencia
+                      </button>
+                    } @else {
+                      <button
+                        class="action secondary"
+                        (click)="closeId.set(item.id); until.set('')"
+                        [disabled]="state.busy() || state.uncertain()"
+                      >
+                        Cerrar vigencia de {{ item.nombre }}
+                      </button>
+                    }
+                  }
+                </div>
+              </article>
+            } @empty {
+              @if (!state.error()) {
+                <p>No hay impuestos registrados.</p>
+              }
+            }
+          </div>
+        </section>
+        <section class="reception-panel work-pane" aria-label="Nuevo impuesto">
+          <div class="work-heading"><h2>Nueva vigencia</h2></div>
+          <div
+            class="work-scroll inventory-editor"
+            tabindex="0"
+            role="region"
+            aria-label="Formulario de impuesto"
+          >
+            <p>
+              Para sustituir una tasa vigente, cerrá primero su período y creá la siguiente desde el
+              día posterior. Son operaciones independientes.
+            </p>
+            <form [formGroup]="tax" (ngSubmit)="createTax()">
+              <fieldset [disabled]="!state.ready() || state.busy() || state.uncertain()">
+                <label class="field"
+                  >Nombre del impuesto<input
+                    formControlName="nombre"
+                    maxlength="60"
+                    required /></label
+                ><label class="field"
+                  >Ámbito<select formControlName="ambito">
+                    <option [ngValue]="1">Hospedaje</option>
+                    <option [ngValue]="2">Restaurante</option>
+                  </select></label
+                ><label class="field"
+                  >Porcentaje del impuesto<input
+                    type="number"
+                    formControlName="porcentaje"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    required
+                /></label>
+                <div class="number-fields">
+                  <label class="field"
+                    >Vigente desde<input
+                      type="date"
+                      formControlName="vigenteDesde"
+                      required /></label
+                  ><label class="field"
+                    >Vigente hasta (opcional)<input type="date" formControlName="vigenteHasta"
+                  /></label>
+                </div>
+                <button class="action primary" type="submit">Crear vigencia tributaria</button>
+              </fieldset>
+            </form>
+          </div>
+        </section>
+      </div>
+    }
+  }
 </section>

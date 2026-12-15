@@ -23,20 +23,32 @@
   <p class="menu-notice">
     {{
       roomService
-        ? 'Para enviar el pedido necesitas una estadía con check-in registrado. Precios de prueba en USD.'
-        : 'Carta de referencia para el consumo en el restaurante. Precios de prueba en USD.'
+        ? 'Para enviar el pedido necesitas una estadía con check-in registrado. Los precios base están en USD; verás los impuestos antes de confirmar.'
+        : 'Carta del restaurante. Los precios base están en USD; verás los impuestos antes de confirmar.'
     }}
   </p>
+  @if (error()) {
+    <p class="menu-notice" role="alert">
+      {{ error() }}
+      <button class="action secondary" type="button" (click)="load()">Reintentar</button>
+    </p>
+  }
+  @if (orders.uncertain()) {
+    <p class="menu-notice" role="alert">
+      La respuesta del último envío no llegó. Revisá tus pedidos en el carrito antes de preparar
+      otro.
+    </p>
+  }
   <label class="field mobile-category"
     >Categoría del menú
     <select #categorySelect [value]="category()" (change)="category.set(categorySelect.value)">
-      @for (item of categories; track item) {
+      @for (item of categories(); track item) {
         <option [value]="item">{{ item === 'Todo' ? 'Todas las categorías' : item }}</option>
       }
     </select>
   </label>
   <div class="category-tabs" role="group" aria-label="Categorías del menú">
-    @for (item of categories; track item) {
+    @for (item of categories(); track item) {
       <button
         [class.active]="category() === item"
         [attr.aria-pressed]="category() === item"
@@ -67,11 +79,19 @@
               <button
                 class="action primary"
                 type="button"
-                [disabled]="quantity >= 99"
+                [disabled]="
+                  quantity >= 99 || !item.available || orders.busy() || orders.uncertain()
+                "
                 [attr.aria-label]="'Agregar ' + item.name"
                 (click)="add(item)"
               >
-                {{ quantity ? 'Agregar otro' : 'Agregar al carrito' }}
+                {{
+                  !item.available
+                    ? 'No disponible'
+                    : quantity
+                      ? 'Agregar otro'
+                      : 'Agregar al carrito'
+                }}
               </button>
               @if (quantity) {
                 <strong class="dish-count">{{ quantity }} en carrito</strong>
@@ -94,7 +114,7 @@
         <span class="cart-status" role="status">
           {{
             lastAdded()
-              ? '✓ Agregaste ' + lastAdded() + ' · ' + orders.count() + ' en el carrito'
+              ? 'Agregaste ' + lastAdded() + ' · ' + orders.count() + ' en el carrito'
               : 'Subtotal ' + (subtotal() | currency: 'USD')
           }}
         </span>

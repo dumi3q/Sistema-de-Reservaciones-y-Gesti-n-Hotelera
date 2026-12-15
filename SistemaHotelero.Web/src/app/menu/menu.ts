@@ -1,62 +1,63 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { totalCents } from '../core/demo/caja-demo.service';
-import { MenuDemoService, MenuItem } from '../core/demo/menu-demo.service';
-import { RoomOrdersDemoService } from '../core/demo/room-orders-demo.service';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { RoomOrderCartService } from '../core/restaurante/room-order-cart.service';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Muestra el catálogo de MenuDemoService. En servicio a la habitación permite agregar productos
- * al carrito de RoomOrdersDemoService.
- */
+/** Carta pública real; comparte únicamente el borrador de servicio a habitación con el carrito. */
 @Component({
   selector: 'app-menu',
-  standalone: true,
   imports: [CurrencyPipe, RouterLink, Skeleton],
   templateUrl: './menu.html',
   styleUrls: ['../shared/explorer.css', '../shared/recepcion.css', './menu.css'],
 })
-export class Menu implements OnInit {
-  private readonly demo = inject(MenuDemoService);
-  readonly orders = inject(RoomOrdersDemoService);
+export class Menu {
+  readonly orders = inject(RoomOrderCartService);
   readonly roomService = inject(ActivatedRoute).snapshot.data['roomService'] === true;
   readonly lastAdded = signal('');
-
-  /** Subtotal de los productos agregados al carrito. */
-  readonly subtotal = computed(() => totalCents(this.orders.cart()) / 100);
-
-  /** Cantidad agregada por platillo para mostrarla en cada tarjeta. */
-  readonly quantities = computed(
-    () => new Map(this.orders.cart().map((item) => [item.id, item.quantity])),
+  readonly subtotal = this.orders.subtotal;
+  readonly quantities = computed(() => new Map(this.orders.lines().map((l) => [l.id, l.cantidad])));
+  readonly items = computed(() =>
+    this.orders
+      .menu()
+      .map((d) => ({
+        id: d.id,
+        name: d.nombre,
+        description: d.descripcion,
+        price: d.precio,
+        minutes: d.tiempoPreparacionMinutos,
+        category: d.categoriaNombre,
+        available: d.disponible && d.precio > 0,
+      })),
   );
-  readonly categories = ['Todo', ...this.demo.categories];
+  readonly categories = computed(() => ['Todo', ...new Set(this.items().map((d) => d.category))]);
   readonly category = signal('Todo');
-  readonly items = signal<MenuItem[]>([]);
-  readonly loading = signal(true);
-
-  /** Platillos disponibles que coinciden con la categoría activa. */
+  readonly loading = signal(false);
+  readonly error = signal('');
   readonly filtered = computed(() =>
-    this.items().filter(
-      (item) =>
-        item.available !== false &&
-        (this.category() === 'Todo' || item.category === this.category()),
-    ),
+    this.items().filter((d) => this.category() === 'Todo' || d.category === this.category()),
   );
 
-  /** Agrega una unidad al carrito y anuncia el cambio si se pudo aplicar. */
-  add(item: MenuItem) {
+  /** Anuncia el agregado y mantiene visible el acceso al carrito. */
+  add(item: { id: number; name: string }): void {
     const before = this.orders.count();
     this.orders.adjust(item.id, 1);
-    if (this.orders.count() > before) {
-      this.lastAdded.set(item.name);
-    }
+    if (this.orders.count() > before) this.lastAdded.set(item.name);
   }
-
-  /** Carga los platillos de MenuDemoService antes de mostrar la carta. */
-  async ngOnInit() {
+  /** Carga la carta sin exigir sesión; enviar un pedido sí requiere autenticar al cliente. */
+  ngOnInit(): void {
+    void this.load();
+  }
+  /** Permite reintentar la lectura del menú sin enviar pedidos. */
+  async load(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
     try {
-      this.items.set(await this.demo.load());
+      await this.orders.loadMenu();
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
     } finally {
       this.loading.set(false);
     }

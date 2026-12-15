@@ -1,0 +1,49 @@
+<main class="login-shell">
+  <section class="form-panel">
+    <a class="brand" routerLink="/visitar">HotelHub</a>
+    <div class="form-content">
+      <h1>Confirmá tu correo</h1>
+      <p class="notice" role="status" aria-live="polite">{{ message() }}</p>
+      @if (!done()) {
+        <form (ngSubmit)="verify()">
+          <label for="verify-email">Correo de tu cuenta</label>
+          <div class="input-wrap">
+            <input
+              id="verify-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="150"
+              [(ngModel)]="email"
+              [disabled]="busy()"
+            />
+          </div>
+          <label for="verify-code">Código de seis dígitos</label>
+          <div class="input-wrap">
+            <input
+              id="verify-code"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              [(ngModel)]="code"
+              [disabled]="busy()"
+            />
+          </div>
+          <button class="primary" type="submit" [disabled]="busy()">
+            {{ busy() ? 'Procesando…' : 'Verificar correo' }}
+          </button>
+        </form>
+        <button
+          class="resend"
+          type="button"
+          (click)="resend()"
+          [disabled]="busy() || seconds() > 0"
+        >
+          {{ seconds() ? 'Reenviar en ' + seconds() + ' s' : 'Reenviar código' }}
+        </button>
+      }
+      <a routerLink="/login" [queryParams]="{ returnUrl: returnUrl }">Volver al acceso</a>
+    </div>
+  </section>
+</main>

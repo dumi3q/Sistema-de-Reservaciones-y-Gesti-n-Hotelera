@@ -11,7 +11,8 @@ import {
   IonNote,
 } from '@ionic/angular';
 
-import { HotelMobileService } from '../core/hotel-mobile.service';
+import { NotificacionesService } from '../core/notificaciones/notificaciones.service';
+import { GuestRoomCartService } from '../core/restaurante/guest-room-cart.service';
 import { MobileSessionService } from '../core/session/mobile-session.service';
 import { HotelImageComponent } from '../shared/hotel-image/hotel-image.component';
 
@@ -35,5 +36,6 @@ import { HotelImageComponent } from '../shared/hotel-image/hotel-image.component
 })
 export class HomePage {
   readonly session = inject(MobileSessionService);
-  readonly demo = inject(HotelMobileService);
+  readonly notices = inject(NotificacionesService);
+  readonly cart = inject(GuestRoomCartService);
 }

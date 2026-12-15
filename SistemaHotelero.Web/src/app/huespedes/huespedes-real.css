@@ -1,0 +1,62 @@
+.reception-grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.5fr);
+  gap: 1rem;
+  align-items: start;
+}
+.reception-panel {
+  padding: 1.2rem;
+}
+.client-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 66vh;
+  overflow: auto;
+  margin-top: 1rem;
+}
+.client-card {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem;
+  text-align: left;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+}
+.client-card.selected {
+  background: #e5eee7;
+  border-color: var(--forest);
+}
+.client-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.full {
+  grid-column: 1 / -1;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-block: 0.8rem;
+}
+.history-row {
+  border-top: 1px solid var(--border);
+  padding-block: 0.8rem;
+}
+@media (max-width: 850px) {
+  .reception-grid {
+    grid-template-columns: 1fr;
+  }
+  .client-list {
+    max-height: 250px;
+  }
+}
+@media (max-width: 500px) {
+  .client-form {
+    grid-template-columns: 1fr;
+  }
+}

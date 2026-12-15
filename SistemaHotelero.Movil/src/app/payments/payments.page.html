@@ -1,67 +1,138 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
-    ><ion-title>Reservas y pagos</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/bookings" text="Volver" /></ion-buttons
+    ><ion-title>Anticipo y pagos</ion-title></ion-toolbar
   ></ion-header
-><ion-content
-  ><div class="page-pad">
-    <h1>Detalle y pagos</h1>
-    <p class="demo-note">
-      Importes de demostración antes de impuestos. No introduzcas datos bancarios: aquí no se procesa dinero.
-    </p>
-    <p class="feedback" role="status">{{ message() }}</p>
-    @for (booking of visible(); track booking.id) {
+>
+<ion-content
+  ><main class="page-pad">
+    <h1>Anticipo y pagos</h1>
+    @if (listLoading() || state.loading()) { <app-view-state state="loading" title="Consultando pagos" /> } @if
+    (listError() || state.error()) {
+    <p class="field-error" role="alert">{{ listError() || state.error() }}</p>
+    <ion-button (click)="refresh()">Volver a consultar</ion-button> } @if (state.booking(); as booking) { @if
+    ((booking.estado === 1 || booking.estado === 2) && state.estimatedRemaining() > 0) {
+    <p>Coordiná el pago con recepción y conservá el código de tu reserva.</p>
+    }
     <ion-card
       ><ion-card-content
-        ><h2>{{ booking.id }} · {{ booking.status }}</h2>
-        <p>{{ booking.room.type }} · {{ booking.room.id }}</p>
+        ><h2>{{ booking.codigo }}</h2>
+        <p>{{ status(booking.estado) }} · {{ booking.fechaInicio | date:'dd/MM/yyyy':'UTC' }}</p>
+        <dl class="detail-list">
+          <div>
+            <dt>Total presupuestado</dt>
+            <dd>{{ booking.total | currency:'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Pagos netos registrados</dt>
+            <dd>{{ (state.balance()?.pagosNetos ?? 0) | currency:'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Pendiente del hospedaje</dt>
+            <dd>{{ state.estimatedRemaining() | currency:'USD' }}</dd>
+          </div>
+        </dl>
+        @if (booking.estado === 1) {
+        <p>Anticipo pendiente: <strong>{{ state.depositDue() | currency:'USD' }}</strong>.</p>
         <p>
-          {{ booking.start | date:'dd/MM/yyyy':'UTC' }} a {{ booking.end | date:'dd/MM/yyyy':'UTC' }} · {{
-          booking.guests }} adultos
+          Coordiná el pago con recepción. Indicá el código {{ booking.codigo }}. El hotel lo registrará cuando lo reciba
+          y verifique.
         </p>
-        <p>Subtotal: {{ demo.bookingTotal(booking.id) | currency:'USD' }}</p>
-        <strong>Saldo de prueba: {{ demo.balance(booking.id) | currency:'USD' }}</strong>
-        <h3>Pagos registrados</h3>
-        @for (payment of history(booking.id); track $index) {
-        <p>
-          {{ payment.date | date:'dd/MM/yyyy HH:mm' }} · {{ payment.method }} · {{ payment.amount | currency:'USD' }}
-        </p>
-        } @empty {
-        <p>Todavía no hay pagos registrados en esta reserva.</p>
-        } @if (demo.balance(booking.id) > 0 && booking.status === 'Confirmada') {
-        <details>
-          <summary>Simular un abono</summary>
-          <ion-input
-            label="Importe en USD"
-            labelPlacement="stacked"
-            type="number"
-            min="0.01"
-            step="0.01"
-            [max]="demo.balance(booking.id)"
-            [value]="amount()"
-            (ionInput)="amount.set(+$any($event.detail.value))"
-          />
-          <ion-select
-            label="Método de prueba"
-            labelPlacement="stacked"
-            [value]="method()"
-            (ionChange)="method.set($event.detail.value)"
-          >
-            @for (method of ['Tarjeta','Transferencia','Efectivo']; track method) {
-            <ion-select-option [value]="method">{{ method }}</ion-select-option> } </ion-select
-          ><ion-button expand="block" [disabled]="!demo.online()" (click)="pay(booking.id)"
-            >Registrar pago de prueba</ion-button
-          >
-        </details>
+        @if (booking.fechaExpiracionPendienteUtc) {
+        <p>Plazo: {{ booking.fechaExpiracionPendienteUtc | date:'dd/MM/yyyy HH:mm' }}.</p>
+        } } @else if (booking.estado === 2) {
+        <p class="feedback">Reserva confirmada. Consulta aquí tu comprobante de anticipo.</p>
+        } @else if (booking.estado === 5) {
+        <p>Reserva cancelada. Consulta con recepción cualquier devolución pendiente.</p>
         }
+        <p>
+          Saldo contable: {{ (state.balance()?.saldo ?? 0) | currency:'USD' }}. Antes del check-in, el anticipo puede
+          aparecer como saldo a favor.
+        </p>
+        @if (booking.estado === 1 && state.depositDue() === 0) {
+        <ion-button expand="block" [disabled]="state.confirming()" (click)="state.confirmCovered()"
+          >Confirmar reserva con anticipo cubierto</ion-button
+        >
+        }
+        <ion-button expand="block" (click)="refresh()">Actualizar estado del pago</ion-button>
       </ion-card-content></ion-card
     >
+    <h2>Historial de pagos</h2>
+    @for (payment of state.payments(); track payment.id) {
+    <ion-card
+      ><ion-card-content
+        ><h3>{{ payment.monto | currency:'USD' }} · {{ method(payment.metodoPago) }}</h3>
+        <p>{{ payment.fechaPagoUtc | date:'dd/MM/yyyy HH:mm' }} · {{ paymentStatus(payment) }}</p>
+        <ion-button
+          expand="block"
+          fill="outline"
+          [disabled]="state.receiptLoading()"
+          (click)="state.showReceipt(payment.id)"
+          >Ver comprobante {{ payment.id }}</ion-button
+        ></ion-card-content
+      ></ion-card
+    >
     } @empty {
-    <div class="empty-state">
-      <h2>Aún no tienes reservas</h2>
-      <p>El detalle y los pagos aparecerán después de reservar.</p>
-      <ion-button routerLink="/app/rooms">Buscar habitación</ion-button>
-    </div>
+    <p>Aún no hay pagos registrados en esta cuenta.</p>
     }
-  </div></ion-content
+    <div class="between">
+      <ion-button
+        fill="clear"
+        [disabled]="state.page() === 1 || state.loading()"
+        (click)="state.historyPage(state.page()-1)"
+        >Anterior</ion-button
+      ><span>Página {{ state.page() }}</span
+      ><ion-button
+        fill="clear"
+        [disabled]="state.payments().length < 100 || state.loading()"
+        (click)="state.historyPage(state.page()+1)"
+        >Siguiente</ion-button
+      >
+    </div>
+    @if (state.receiptLoading()) { <app-view-state state="loading" title="Consultando comprobante" /> } @if
+    (state.receipt(); as receipt) {
+    <ion-card
+      ><ion-card-content
+        ><h2>Comprobante {{ receipt.numero }}</h2>
+        @if (receipt.simulado) {
+        <p role="note"><strong>Pago simulado. No se realizó ningún cobro real.</strong></p>
+        }
+        <p>Cuenta {{ receipt.cuentaId }} · {{ receipt.fechaPagoUtc | date:'dd/MM/yyyy HH:mm' }}</p>
+        <p>
+          Importe: {{ receipt.monto | currency:'USD' }} · Reversos: {{ receipt.totalReversos | currency:'USD' }} · Neto:
+          {{ receipt.montoNeto | currency:'USD' }}
+        </p>
+        <p>Registro del hotel. No sustituye la factura.</p></ion-card-content
+      ></ion-card
+    >
+    }
+    <h2>Facturas emitidas</h2>
+    @for (invoice of state.invoices(); track invoice.facturaId) {
+    <ion-card
+      ><ion-card-content
+        ><h3>{{ invoice.numero }}</h3>
+        <p>{{ invoice.total | currency:'USD' }} · {{ invoice.estado === 1 ? 'Emitida' : 'Anulada' }}</p>
+        <ion-button expand="block" fill="outline" [routerLink]="['/app/invoices', invoice.facturaId]"
+          >Ver factura</ion-button
+        ></ion-card-content
+      ></ion-card
+    >
+    } @empty {
+    <p>Aún no hay facturas emitidas. El hospedaje requiere check-out y cuenta saldada.</p>
+    } } @else if (!state.loading() && !listLoading()) { @for (booking of bookings(); track booking.id) {
+    <ion-card
+      ><ion-card-content
+        ><h2>{{ booking.codigo }}</h2>
+        <p>{{ status(booking.estado) }}</p>
+        <ion-button expand="block" (click)="state.load(booking.id)"
+          >Ver anticipo y comprobantes</ion-button
+        ></ion-card-content
+      ></ion-card
+    >
+    } @empty { @if (!state.error() && !listError()) {
+    <p>Selecciona una reserva desde Mis reservas para consultar sus pagos.</p>
+    } } }
+    <ion-button expand="block" fill="clear" routerLink="/app/bookings">Volver a mis reservas</ion-button>
+  </main></ion-content
 >
+

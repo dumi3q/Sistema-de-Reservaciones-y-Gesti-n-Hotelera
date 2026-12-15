@@ -121,3 +121,30 @@
     overflow: visible;
   }
 }
+
+@media print {
+  .page-heading button,
+  .report-actions,
+  .report-filters,
+  .inventory-tabs,
+  .inventory-feedback {
+    display: none !important;
+  }
+  .report-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .report-table {
+    max-height: none;
+    overflow: visible;
+  }
+  .reception-panel {
+    break-inside: avoid;
+  }
+}
+
+.report-detail dt small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}

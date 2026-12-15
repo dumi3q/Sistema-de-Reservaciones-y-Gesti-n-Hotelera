@@ -1,0 +1,16 @@
+.verification {
+  max-width: 36rem;
+  margin: auto;
+}
+form {
+  display: grid;
+  gap: 1rem;
+}
+.resend {
+  margin: 1rem 0;
+  padding: 0.85rem;
+  border-radius: 0.7rem;
+  background: #e8f0e8;
+  color: #294b3d;
+  border: 1px solid #96ae9e;
+}

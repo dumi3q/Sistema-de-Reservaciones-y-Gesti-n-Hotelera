@@ -1,0 +1,54 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/payments" text="Volver" /></ion-buttons
+    ><ion-title>Factura</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content
+  ><main class="page-pad">
+    @if (loading()) { <app-view-state state="loading" title="Consultando factura" /> } @if (error()) {
+    <p class="field-error" role="alert">{{ error() }}</p>
+    <ion-button expand="block" (click)="load()">Volver a consultar</ion-button> } @if (invoice(); as invoice) {
+    <h1>{{ invoice.numero }}</h1>
+    <p>{{ invoice.estado === 1 ? 'Emitida' : 'Anulada' }} · {{ invoice.fechaEmisionUtc | date:'dd/MM/yyyy HH:mm' }}</p>
+    <ion-card
+      ><ion-card-content
+        ><h2>Receptor</h2>
+        <p>{{ invoice.nombreReceptor }}</p>
+        <p>{{ invoice.documentoReceptor }}</p>
+        <p>{{ invoice.emailReceptor }}</p></ion-card-content
+      ></ion-card
+    >
+    <ion-card
+      ><ion-card-content
+        ><h2>Detalle</h2>
+        @for (line of invoice.detalles; track $index) {
+        <div class="invoice-line">
+          <p>{{ line.cantidad }} × {{ line.descripcion }}</p>
+          <strong>{{ line.total | currency:'USD' }}</strong>
+        </div>
+        }
+        <dl class="detail-list">
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{{ invoice.subtotal | currency:'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Descuento</dt>
+            <dd>{{ invoice.descuento | currency:'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Impuestos</dt>
+            <dd>{{ invoice.impuestos | currency:'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Total</dt>
+            <dd>{{ invoice.total | currency:'USD' }}</dd>
+          </div>
+        </dl>
+        <p>Documento interno del hotel. La emisión fiscal electrónica no está integrada.</p>
+      </ion-card-content></ion-card
+    >
+    }
+  </main></ion-content
+>

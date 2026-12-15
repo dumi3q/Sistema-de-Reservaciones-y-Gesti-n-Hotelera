@@ -9,9 +9,13 @@
       <h1 id="restaurant-title">Mapa del restaurante</h1>
     </div>
     <span class="service-total"
-      >{{ tables().length }} mesas · {{ people() }} comensales <small>Vista de prueba</small></span
+      >{{ tables().length }} mesas · {{ people() }} comensales
+      <small>{{ updated() ? (updated() | date: 'shortTime') : 'Sin consulta' }}</small></span
     >
     <div class="restaurant-actions">
+      <button class="button-primary" type="button" [disabled]="loading()" (click)="load()">
+        Actualizar salón
+      </button>
       <a class="button-primary orders-link" routerLink="/explorar/restaurante/reservas"
         >Reservas de mesas</a
       >
@@ -45,9 +49,13 @@
                 ? 'Necesitan atención'
                 : status === 'Por cobrar'
                   ? 'Cuenta pendiente'
-                  : status === 'En preparación'
-                    ? 'Pedido en cocina'
-                    : 'Servicio entregado'
+                  : status === 'Reservada'
+                    ? 'Sin llegada registrada'
+                    : status === 'Listo para servir'
+                      ? 'Pedido listo'
+                      : status === 'En preparación'
+                        ? 'Pedido en cocina'
+                        : 'Servicio entregado'
           }}</small></span
         >
         <i aria-hidden="true"></i>
@@ -102,30 +110,35 @@
               } @else {
                 @for (table of tablesForArea(section); track table.id) {
                   <button
-                    [class]="'table-tile ' + tone(table.status)"
+                    [class]="'table-tile ' + tone(table.estado)"
                     [class.selected]="selectedId() === table.id"
                     [class.filtered-out]="!matchingIds().has(table.id)"
                     [attr.aria-pressed]="selectedId() === table.id"
                     [attr.aria-label]="
-                      'Mesa ' + table.id + ', ' + table.status + ', capacidad ' + table.seats
+                      'Mesa ' +
+                      table.numero +
+                      ', ' +
+                      table.estado +
+                      ', capacidad ' +
+                      table.capacidad
                     "
                     (click)="chooseTable(table)"
                   >
-                    <div class="table-shape" [class.round]="table.seats === 2">
+                    <div class="table-shape" [class.round]="table.capacidad === 2">
                       <i class="chair chair-top"></i><i class="chair chair-bottom"></i>
-                      @if (table.seats > 2) {
+                      @if (table.capacidad > 2) {
                         <i class="chair chair-left"></i><i class="chair chair-right"></i>
                       }
                       <span class="table-surface"
-                        ><strong>{{ table.id }}</strong
-                        ><small>{{ table.seats }} personas</small></span
+                        ><strong>{{ table.numero }}</strong
+                        ><small>{{ table.capacidad }} personas</small></span
                       >
                     </div>
-                    <span class="table-status"><i></i>{{ table.status }}</span
+                    <span class="table-status"><i></i>{{ table.estado }}</span
                     ><small class="table-extra">{{
-                      table.status === 'Libre'
+                      table.estado === 'Libre'
                         ? 'Lista para recibir'
-                        : table.people + ' comensales · ' + table.minutes + ' min'
+                        : table.personas + ' comensales · ' + table.minutos + ' min'
                     }}</small>
                   </button>
                 }
@@ -170,86 +183,90 @@
           <div class="table-detail-top">
             <p class="eyebrow">UNA ATENCIÓN BIEN CUIDADA</p>
             <div>
-              <h3 id="table-detail-title">Mesa {{ table.id }}</h3>
-              <span [class]="'detail-status ' + tone(table.status)"><i></i>{{ table.status }}</span>
+              <h3 id="table-detail-title">Mesa {{ table.numero }}</h3>
+              <span [class]="'detail-status ' + tone(table.estado)"><i></i>{{ table.estado }}</span>
             </div>
-            <p>{{ table.area }} · Capacidad para {{ table.seats }} personas</p>
+            <p>{{ areaNames[table.ubicacion] }} · Capacidad para {{ table.capacidad }} personas</p>
           </div>
           <div class="table-detail-body">
             <div class="detail-stat">
-              <span>Comensales</span><strong>{{ table.people || '—' }}</strong>
+              <span>Comensales</span><strong>{{ table.personas || '—' }}</strong>
             </div>
             <div class="detail-stat">
-              <span>Tiempo de visita</span><strong>{{ table.minutes }} min</strong>
+              <span>Tiempo de visita</span><strong>{{ table.minutos }} min</strong>
             </div>
             <div class="guest-block">
-              <span class="guest-avatar">{{ table.guest ? table.guest.slice(0, 1) : '+' }}</span>
+              <span class="guest-avatar">{{
+                table.clienteNombre ? table.clienteNombre.slice(0, 1) : '+'
+              }}</span>
               <div>
-                <strong>{{ table.guest || 'Una mesa por descubrir' }}</strong
+                <strong>{{ table.clienteNombre || 'Una mesa por descubrir' }}</strong
                 ><small>{{
-                  table.guest ? 'Nombre de ejemplo' : 'Disponible para una nueva visita'
+                  table.clienteNombre ? 'Titular de la reserva' : 'Disponible para una nueva visita'
                 }}</small>
               </div>
             </div>
-            <h4>En la mesa</h4>
-            @if (table.order.length) {
-              <ul class="order-list">
-                @for (item of table.order; track item.name) {
-                  <li>
-                    <span class="quantity">{{ item.quantity }}×</span><span>{{ item.name }}</span>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <div class="order-empty">
-                <span aria-hidden="true">♧</span>
-                <p>
-                  {{
-                    table.status === 'Libre'
-                      ? 'Todavía no hay comensales.'
-                      : 'La mesa está esperando que tomemos su orden.'
-                  }}
-                </p>
-              </div>
-            }
+            <h4>Cuenta del servicio</h4>
+            <p>
+              Saldo pendiente: <strong>{{ table.saldo | currency: 'USD' }}</strong>
+            </p>
+            <p>
+              {{
+                table.estado === 'Reservada'
+                  ? 'Registrá la llegada en la agenda antes de tomar una comanda.'
+                  : 'Consultá las comandas para ver los platillos y el estado de cocina.'
+              }}
+            </p>
             <div class="attention-tip">
               <span>✧</span>
               <p>
                 {{
-                  table.status === 'Por tomar orden'
+                  table.estado === 'Por tomar orden'
                     ? 'Es un buen momento para acercarse, dar la bienvenida y tomar la orden.'
-                    : table.status === 'Por cobrar'
+                    : table.estado === 'Por cobrar'
                       ? 'Los comensales están listos para cerrar su visita.'
-                      : table.status === 'En preparación'
+                      : table.estado === 'En preparación'
                         ? 'El pedido está en cocina. Mantén informados a tus comensales.'
-                        : table.status === 'Atendida'
+                        : table.estado === 'Atendida'
                           ? 'Todo está servido. Un pequeño seguimiento hace la diferencia.'
                           : 'Todo preparado para una nueva experiencia.'
                 }}
               </p>
             </div>
-            @if (table.status === 'Por cobrar') {
+            @if (table.estado === 'Reservada') {
               <a
                 class="button-primary table-action"
-                routerLink="/explorar/caja"
-                [queryParams]="{ cuenta: table.id }"
+                routerLink="/explorar/restaurante/reservas"
                 (click)="detailDialog.close()"
+                >Abrir agenda y registrar llegada</a
               >
-                Abrir cuenta en Caja <span aria-hidden="true">→</span>
-              </a>
+            } @else if (table.reservacionMesaId) {
+              <a
+                class="button-primary table-action"
+                [routerLink]="['/explorar/restaurante/comanda', table.reservacionMesaId]"
+                (click)="detailDialog.close()"
+                >Tomar o revisar comanda</a
+              >
+              @for (account of table.cuentaIds; track account) {
+                <a
+                  class="button-primary table-action"
+                  routerLink="/explorar/caja"
+                  [queryParams]="{ cuenta: account }"
+                  (click)="detailDialog.close()"
+                  >Caja · Cuenta #{{ account }}</a
+                >
+              }
             } @else {
               <a
                 class="button-primary table-action"
-                routerLink="/explorar/restaurante/pedidos"
-                [queryParams]="{ mesa: table.id }"
+                routerLink="/explorar/restaurante/reservas"
                 (click)="detailDialog.close()"
+                >Consultar agenda</a
               >
-                {{ table.status === 'Libre' ? 'Abrir servicio' : 'Gestionar comanda' }}
-                <span aria-hidden="true">→</span>
-              </a>
             }
             <p class="simulation-note">
-              Los cambios de prueba se comparten con Pedidos y Caja durante esta sesión.
+              Datos de la última consulta. Actualizá el salón para ver otros movimientos del
+              personal.
             </p>
           </div>
         } @else {

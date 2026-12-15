@@ -1,0 +1,72 @@
+<section aria-labelledby="account-heading">
+  <h2 id="account-heading">Mis datos personales</h2>
+  <p>Usuario: {{ profile.nombreUsuario }}. El correo de acceso es {{ profile.email }}.</p>
+  <form #profileForm="ngForm" (ngSubmit)="save()">
+    <ion-input
+      name="nombres"
+      label="Nombres"
+      labelPlacement="stacked"
+      autocomplete="given-name"
+      required
+      maxlength="100"
+      [(ngModel)]="draft.nombres"
+    />
+    <ion-input
+      name="apellidos"
+      label="Apellidos"
+      labelPlacement="stacked"
+      autocomplete="family-name"
+      required
+      maxlength="100"
+      [(ngModel)]="draft.apellidos"
+    />
+    <ion-input
+      name="emailContacto"
+      label="Correo de contacto"
+      labelPlacement="stacked"
+      type="email"
+      email
+      maxlength="150"
+      [(ngModel)]="draft.emailContacto"
+    />
+    <ion-input
+      name="telefono"
+      label="Teléfono de contacto"
+      labelPlacement="stacked"
+      type="tel"
+      maxlength="30"
+      [(ngModel)]="draft.telefono"
+    />
+    <ion-input
+      name="nacionalidad"
+      label="Nacionalidad"
+      labelPlacement="stacked"
+      maxlength="60"
+      [(ngModel)]="draft.nacionalidad"
+    />
+    <ion-input
+      name="fechaNacimiento"
+      label="Fecha de nacimiento"
+      labelPlacement="stacked"
+      type="date"
+      [(ngModel)]="draft.fechaNacimiento"
+    />
+    @if (profile.clienteId) {
+      <ion-textarea
+        name="preferencias"
+        label="Preferencias de estancia"
+        labelPlacement="stacked"
+        maxlength="500"
+        [autoGrow]="true"
+        [(ngModel)]="draft.preferencias"
+      />
+    }
+    @if (profile.numeroDocumento) {
+      <p>Documento registrado: {{ profile.numeroDocumento }}. Para modificarlo, consulta con recepción.</p>
+    }
+    <ion-button type="submit" expand="block" [disabled]="saving() || profileForm.invalid">{{
+      saving() ? 'Guardando…' : 'Guardar mis datos'
+    }}</ion-button>
+    <p class="feedback" role="status" aria-live="polite">{{ message() }}</p>
+  </form>
+</section>

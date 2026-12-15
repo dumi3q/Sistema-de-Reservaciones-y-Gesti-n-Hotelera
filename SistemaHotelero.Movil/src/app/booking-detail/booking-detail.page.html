@@ -6,75 +6,54 @@
 >
 <ion-content
   ><main class="page-pad">
-    @if (booking(); as booking) {
-    <p class="eyebrow">TU ESTADÍA</p>
-    <h1>{{ booking.id }}</h1>
-    <ion-badge role="status" aria-live="polite" [color]="booking.status === 'Confirmada' ? 'success' : 'medium'"
-      >{{ booking.status }}</ion-badge
-    >
+    @if (loading()) { <app-view-state state="loading" /> } @if (error()) {
+    <p class="field-error" role="alert">{{ error() }}</p>
+    <ion-button fill="outline" (click)="load()">Volver a consultar</ion-button> } @if (message()) {
+    <p class="feedback" role="status">{{ message() }}</p>
+    } @if (booking(); as booking) {
+    <h1>{{ booking.codigo }}</h1>
+    <ion-badge [color]="booking.estado === 2 ? 'success' : 'medium'">{{ statusLabel(booking.estado) }}</ion-badge>
     <ion-card
       ><ion-card-content>
-        <h2>{{ booking.room.type }}</h2>
-        <p>Habitación {{ booking.room.id }} · Edificio {{ booking.room.building }} · Piso {{ booking.room.floor }}</p>
+        @for (room of booking.habitaciones; track room.habitacionId) {
+        <h2>{{ room.tipoHabitacionNombre }} · {{ room.habitacion }}</h2>
+        <p>{{ room.adultos }} adultos y {{ room.ninos }} niños</p>
+        }
+        <p>
+          {{ booking.fechaInicio | date:'dd/MM/yyyy':'UTC' }} — {{ booking.fechaFin | date:'dd/MM/yyyy':'UTC' }} · {{
+          booking.noches }} noches
+        </p>
         <dl class="detail-list">
           <div>
-            <dt>Entrada</dt>
-            <dd>{{ booking.start | date:'dd/MM/yyyy':'UTC' }}</dd>
+            <dt>Total</dt>
+            <dd>{{ booking.total | currency:'USD' }}</dd>
           </div>
           <div>
-            <dt>Salida</dt>
-            <dd>{{ booking.end | date:'dd/MM/yyyy':'UTC' }}</dd>
+            <dt>Pagado</dt>
+            <dd>{{ (booking.montoPagado ?? 0) | currency:'USD' }}</dd>
           </div>
           <div>
-            <dt>Huéspedes</dt>
-            <dd>{{ booking.guests }} adultos y {{ booking.children }} niños</dd>
-          </div>
-          <div>
-            <dt>Titular</dt>
-            <dd>{{ booking.guestName || 'Sin indicar' }}</dd>
-          </div>
-          <div>
-            <dt>Contacto</dt>
-            <dd>{{ booking.guestEmail || 'Sin indicar' }}</dd>
+            <dt>Pendiente estimado del hospedaje</dt>
+            <dd>{{ (booking.total - (booking.montoPagado ?? 0)) | currency:'USD' }}</dd>
           </div>
         </dl>
-        @if (booking.note) {
-        <p>Preferencias: {{ booking.note }}</p>
+        @if (booking.estado === 1) {
+        <p>Anticipo requerido: <strong>{{ booking.anticipoRequerido | currency:'USD' }}</strong>.</p>
+        @if (booking.fechaExpiracionPendienteUtc) {
+        <p>Plazo: {{ booking.fechaExpiracionPendienteUtc | date:'dd/MM/yyyy HH:mm' }}.</p>
         }
-        <h3>Amenidades</h3>
-        <p>{{ booking.room.amenities.join(' · ') }}</p>
+        <p>La reserva está pendiente de pago. Consulta el detalle de pagos o coordina el anticipo con recepción.</p>
+        }
       </ion-card-content></ion-card
     >
-    <ion-card
-      ><ion-card-content
-        ><h2>Resumen de importes</h2>
-        <div class="between">
-          <span>Alojamiento</span><strong>{{ demo.bookingTotal(booking.id) | currency:'USD' }}</strong>
-        </div>
-        <p>Tarifa de {{ booking.room.price | currency:'USD' }} por noche. Subtotal de prueba antes de impuestos.</p>
-        <div class="between">
-          <span>Saldo de prueba</span><strong>{{ demo.balance(booking.id) | currency:'USD' }}</strong>
-        </div>
-        <ion-button expand="block" routerLink="/app/payments" [queryParams]="{ booking: booking.id }"
-          >Consultar pagos</ion-button
-        >
-      </ion-card-content></ion-card
+    <ion-button expand="block" routerLink="/app/payments" [queryParams]="{booking: booking.id}"
+      >Pagar o consultar comprobantes</ion-button
     >
-    <ion-button expand="block" fill="outline" routerLink="/app/requests">Contactar con recepción</ion-button>
-    @if (booking.status === 'Confirmada') {
-    <ion-button expand="block" fill="clear" color="danger" [disabled]="!demo.online()" (click)="cancel()"
+    @if (booking.estado === 1 || booking.estado === 2) {
+    <ion-button expand="block" fill="outline" color="danger" [disabled]="busy()" (click)="askCancel()"
       >Cancelar reserva</ion-button
     >
-    }
-    <p class="demo-note">Confirmación y datos locales de demostración, sin validez como reserva real.</p>
-    } @else {
-    <app-view-state
-      state="empty"
-      title="No encontramos esta reserva"
-      detail="Puede haberse cerrado la sesión de prueba. Regresa a tus reservas para elegir una disponible."
-      action="Ver mis reservas"
-      (retry)="goBack()"
-    />
-    }
+    } }
+    <ion-button expand="block" fill="clear" routerLink="/app/bookings">Ver mis reservas</ion-button>
   </main></ion-content
 >

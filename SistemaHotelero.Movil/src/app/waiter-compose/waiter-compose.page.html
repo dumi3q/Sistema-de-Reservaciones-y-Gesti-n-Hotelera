@@ -1,98 +1,95 @@
 <ion-header
   ><ion-toolbar
     ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Volver" /></ion-buttons
-    ><ion-title>Tomar pedido</ion-title></ion-toolbar
+    ><ion-title>Nueva comanda</ion-title></ion-toolbar
   ></ion-header
 ><ion-content
   ><main class="page-pad">
-    @if (table(); as table) {
-    <p class="eyebrow">MESA {{ table.id }} · {{ table.zone }}</p>
-    <h1>{{ review() ? 'Revisa la comanda.' : 'Elige los platillos.' }}</h1>
-    <p class="field-error" role="alert">{{ message() }}</p>
-    @if (!['Tomar pedido','Servida','En preparación','Listo para servir'].includes(table.status)) {
-    <p>Esta mesa no permite nuevos pedidos en su estado actual.</p>
-    <ion-button [routerLink]="['/app/waiter/tables',table.id]">Volver a la mesa</ion-button> } @else if (review()) {
-    @for (line of draft(); track line.dishId) {
-    <ion-card
-      ><ion-card-content
-        ><div class="between">
-          <strong>{{ line.quantity }} × {{ line.name }}</strong
-          ><span>{{ line.price * line.quantity | currency:'USD' }}</span>
-        </div></ion-card-content
-      ></ion-card
-    >
+    @if(state.error()){
+    <p class="field-error" role="alert">{{state.error()}}</p>
+    } @if(state.uncertain()){
+    <section class="feedback" role="alert">
+      <h2>Revisá si la comanda ya se registró</h2>
+      <p>No repitas el envío sin revisar los pedidos de la visita.</p>
+      <ion-button fill="outline" [routerLink]="['/app/waiter/tables',id()]">Revisar pedidos de esta mesa</ion-button
+      ><ion-button fill="outline" (click)="clear()">Ya revisé, descartar borrador</ion-button>
+    </section>
+    } @if(state.loading()){<app-view-state state="loading" />}@else if(table();as table){
+    @if(!table.reservacionMesaId||table.estado==='Reservada'){
+    <h1>Primero registrá la llegada</h1>
+    <p>No hay una visita habilitada para esta mesa.</p>
+    <ion-button [routerLink]="['/app/waiter/tables',id()]">Ver mesa</ion-button>} @else{
+    <h1>Mesa {{table.numero}}</h1>
+    <p>{{table.clienteNombre}} · {{table.personas}} personas</p>
+    <ion-searchbar
+      placeholder="Buscar platillo"
+      aria-label="Buscar platillo"
+      [value]="search()"
+      (ionInput)="search.set($event.detail.value||'')"
+    />
+    @for(dish of dishes();track dish.id){
+    <article class="dish-row">
+      <div>
+        <h2>{{dish.nombre}}</h2>
+        <p>{{dish.precio|currency:'USD'}} antes de impuestos · {{dish.disponible?'Disponible':'Agotado'}}</p>
+      </div>
+      <div class="quantity-controls">
+        <ion-button
+          fill="outline"
+          [attr.aria-label]="'Quitar '+dish.nombre"
+          [disabled]="state.busy()||state.uncertain()||!(quantities()[dish.id])"
+          (click)="adjust(dish,-1)"
+          >−</ion-button
+        ><strong>{{quantities()[dish.id]||0}}</strong
+        ><ion-button
+          fill="outline"
+          [attr.aria-label]="'Agregar '+dish.nombre"
+          [disabled]="state.busy()||state.uncertain()||!dish.disponible||quantities()[dish.id]>=99"
+          (click)="adjust(dish,1)"
+          >+</ion-button
+        >
+      </div>
+      @if(quantities()[dish.id]){<ion-textarea
+        [label]="'Indicaciones para '+dish.nombre"
+        labelPlacement="stacked"
+        maxlength="300"
+        [value]="lineNotes()[dish.id]||''"
+        [disabled]="state.busy()||state.uncertain()"
+        (ionInput)="note(dish.id,$event.detail.value||'')"
+      />}
+    </article>
     }
     <ion-textarea
-      label="Alergias o indicaciones (opcional)"
+      label="Indicaciones generales"
       labelPlacement="stacked"
-      maxlength="300"
-      [counter]="true"
-      [autoGrow]="true"
-      [value]="note()"
-      (ionInput)="note.set($any($event.detail.value) || '')"
+      maxlength="500"
+      [value]="notes()"
+      [disabled]="state.busy()||state.uncertain()"
+      (ionInput)="notes.set($event.detail.value||'')"
     />
-    <h2>Subtotal {{ work.total(draft()) | currency:'USD' }}</h2>
-    <p class="demo-note">Comanda de muestra, antes de impuestos. No se envía a una cocina real.</p>
-    <ion-button expand="block" [disabled]="!work.hotel.online() || !count()" (click)="send()"
-      >Enviar comanda de prueba</ion-button
-    ><ion-button expand="block" fill="clear" (click)="review.set(false)">Volver a los platillos</ion-button>
-    } @else {
-    <ion-searchbar
-      aria-label="Buscar platillos"
-      placeholder="Buscar un platillo"
-      [value]="search()"
-      (ionInput)="search.set($any($event.detail.value) || '')"
-    />
-    <ion-select
-      label="Categoría"
-      labelPlacement="stacked"
-      [value]="category()"
-      (ionChange)="category.set($event.detail.value)"
-    >
-      @for (item of ['Todas','Desayunos','Entradas','Platos fuertes','Postres','Bebidas']; track item) {
-      <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
-    >
-    @for (dish of dishes(); track dish.id) {
-    <ion-card
-      ><ion-card-content
-        ><h2>{{ dish.name }}</h2>
-        <p>{{ dish.description }}</p>
-        <div class="between">
-          <strong>{{ dish.price | currency:'USD' }}</strong>
-          <div class="work-quantity">
-            <ion-button
-              fill="outline"
-              [disabled]="!work.hotel.online() || !quantity(dish.id)"
-              [attr.aria-label]="'Quitar ' + dish.name"
-              (click)="work.adjust(table.id,dish.id,-1)"
-              >−</ion-button
-            ><span aria-live="polite">{{ quantity(dish.id) }}</span
-            ><ion-button
-              fill="outline"
-              [disabled]="!work.hotel.online() || quantity(dish.id) >= 20"
-              [attr.aria-label]="'Agregar ' + dish.name"
-              (click)="work.adjust(table.id,dish.id,1)"
-              >+</ion-button
-            >
-          </div>
-        </div></ion-card-content
-      ></ion-card
-    >
-    } @empty {
-    <p>No hay platillos con esa búsqueda.</p>
-    <ion-button fill="clear" (click)="search.set(''); category.set('Todas')">Quitar filtros</ion-button> } } } @else {
-    <h1>Mesa no encontrada</h1>
-    <ion-button routerLink="/app/waiter">Volver a mesas</ion-button> }
+    @if(quote();as quote){
+    <section class="feedback" aria-label="Cotización de la comanda">
+      <h2>Revisar antes de enviar</h2>
+      <p>Subtotal: {{quote.subtotal|currency:'USD'}}</p>
+      <p>Impuestos: {{quote.impuestos|currency:'USD'}}</p>
+      <p>Total: <strong>{{quote.total|currency:'USD'}}</strong></p>
+      <p>Se enviará a la mesa {{table.numero}}. El cargo se registra al entregar.</p>
+    </section>
+    } }}
   </main></ion-content
->
-@if (table() && !review() && ['Tomar pedido','Servida','En preparación','Listo para servir'].includes(table()!.status))
-{
-<ion-footer
+><ion-footer
   ><ion-toolbar
-    ><div class="work-footer">
-      <strong>{{ count() }} unidades · {{ work.total(draft()) | currency:'USD' }}</strong
-      ><ion-button [disabled]="!count()" (click)="review.set(true)">Revisar pedido</ion-button>
-    </div></ion-toolbar
+    ><p class="draft-count">{{count()}} productos en esta comanda</p>
+    @if(quote()){<ion-button
+      expand="block"
+      [disabled]="state.busy()||state.loading()||state.uncertain()"
+      (click)="send()"
+      >{{state.busy()?'Enviando…':'Confirmar y enviar comanda'}}</ion-button
+    >}@else{<ion-button
+      expand="block"
+      [disabled]="!count()||unavailable()||state.busy()||state.loading()||state.uncertain()||!table()?.reservacionMesaId||table()?.estado==='Reservada'"
+      (click)="price()"
+      >Calcular total con impuestos</ion-button
+    >}</ion-toolbar
   ></ion-footer
 >
-}

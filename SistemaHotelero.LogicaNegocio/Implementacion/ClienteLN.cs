@@ -1,3 +1,5 @@
+using SistemaHotelero.Dominio.Contratos;
+using SistemaHotelero.Dominio.Enumeraciones;
 using AutoMapper;
 using Microsoft.Extensions.Logging;
 using SistemaHotelero.Dominio.Entidades;
@@ -19,6 +21,16 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             IMapper mapper)
             : base(unidadTrabajo, mapper, logger)
         {
+        }
+
+        /// <summary>Obtiene referencias reales de documento mediante la unidad de trabajo.</summary>
+        public async Task<Respuesta<IEnumerable<TipoDocumentoDto>>> ListarTiposDocumentoAsync()
+        {
+            var tipos = await _unidadDeTrabajo.TTipoDocumento.BuscarAsync(_ => true);
+            return tipos.Success
+                ? Respuesta<IEnumerable<TipoDocumentoDto>>.Ok(tipos.Data!.OrderBy(t => t.Nombre)
+                    .Select(t => new TipoDocumentoDto(t.Id, t.Nombre)))
+                : Falla<IEnumerable<TipoDocumentoDto>, IEnumerable<TipoDocumento>>(tipos);
         }
 
         public async Task<Respuesta<IEnumerable<TCliente>>> ListarAsync(string? texto, bool? activo)
@@ -171,6 +183,18 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 if (actual.Data == null)
                     return Falla<TCliente>("Cliente no encontrado.", CodigosRespuesta.NoEncontrado);
 
+                if (!datos.Activo)
+                {
+                    var reservas = await _unidadDeTrabajo.TReservacion.ContarAsync(r => r.ClienteId == datos.Id
+                        && (r.Estado == (byte)EstadoReservacion.PendientePago
+                            || r.Estado == (byte)EstadoReservacion.Confirmada
+                            || r.Estado == (byte)EstadoReservacion.EnCurso));
+                    if (!reservas.Success)
+                        return Falla<TCliente, int?>(reservas);
+                    if (reservas.Data > 0)
+                        return Falla<TCliente>("El cliente tiene reservas pendientes, confirmadas o en curso. Resuélvalas antes de desactivarlo.", CodigosRespuesta.Conflicto);
+                }
+
                 actual.Data.Activo = datos.Activo;
 
                 var guardado = await _unidadDeTrabajo.TCliente.ModificarAsync(actual.Data);
@@ -207,6 +231,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
             if (datos.FechaNacimiento != null && datos.FechaNacimiento > DateOnly.FromDateTime(DateTime.Today))
                 return Falla<TCliente>("La fecha de nacimiento no puede ser futura.");
+
+            if (datos.Telefono?.Length > 30 || datos.Nacionalidad?.Length > 60 || datos.Preferencias?.Length > 500)
+                return Falla<TCliente>("Revisa la longitud del teléfono, nacionalidad o preferencias.");
 
             if (datos.PorcentajeDescuento < 0 || datos.PorcentajeDescuento > 100)
                 return Falla<TCliente>("El descuento debe estar entre 0 y 100.");

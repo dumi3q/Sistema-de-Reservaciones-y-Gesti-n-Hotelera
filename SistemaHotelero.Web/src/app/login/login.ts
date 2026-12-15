@@ -1,10 +1,12 @@
+import { AuthSessionService } from '../core/auth/auth-session.service';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthCarousel } from '../shared/auth-carousel/auth-carousel';
 
 /**
- * Valida el formulario de acceso de la demo y permite entrar a la vista pública o al panel de
+ * Valida el acceso real y permite entrar a la vista pública o al panel de
  * prueba. Usa el enrutador para conservar el recorrido de reserva.
  */
 @Component({
@@ -15,6 +17,7 @@ import { AuthCarousel } from '../shared/auth-carousel/auth-carousel';
   styleUrls: ['./login.css', './auth-access.css'],
 })
 export class Login {
+  private readonly auth = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly visible = signal(false);
@@ -24,12 +27,12 @@ export class Login {
   readonly form = new FormGroup({
     email: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.email],
+      validators: [Validators.required, Validators.maxLength(150)],
     }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
-  /** Valida el formulario y muestra el resultado de la simulación de acceso. */
+  /** Valida el formulario, inicia sesión en la API y recupera la operación pendiente. */
   async submit() {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.loading()) {
@@ -37,11 +40,22 @@ export class Login {
     }
     this.loading.set(true);
     this.message.set('');
-    await new Promise((resolve) => setTimeout(resolve, 650));
-    this.loading.set(false);
-    this.message.set(
-      'La autenticación aún no está conectada. No se inició ninguna sesión. Puedes continuar como invitado o abrir la demostración del personal.',
-    );
+    try {
+      const values = this.form.getRawValue();
+      await this.auth.login(values.email.trim(), values.password);
+      const destination = this.route.snapshot.queryParamMap.get('returnUrl');
+      await this.router.navigateByUrl(
+        destination?.startsWith('/visitar/') ||
+          (this.auth.staff() && destination?.startsWith('/explorar/'))
+          ? destination
+          : this.auth.home(),
+      );
+    } catch (error) {
+      this.message.set(apiFailure(error).message);
+    } finally {
+      this.loading.set(false);
+      this.form.controls.password.reset();
+    }
   }
 
   /** Abre la portada para continuar como invitado cuando no hay una operación pendiente. */

@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 
 namespace SistemaHotelero.AccesoDatos.Implementaciones;
 
+/// <summary>Persiste entidades con EF y traduce errores de SQL a respuestas seguras para la capa de negocio.</summary>
 public class RepositorioAD<TEntity> : IRepositorioAD<TEntity>
     where TEntity : class
 {
@@ -174,12 +175,12 @@ public class RepositorioAD<TEntity> : IRepositorioAD<TEntity>
         return objRespuesta;
     }
 
-    // Traduce los errores de SQL Server a los códigos que entiende la API
+    /// <summary>Conserva códigos de validación/concurrencia sin enviar nombres de tablas, índices o trazas de SQL.</summary>
     private static void LlenarError<T>(Respuesta<T> objRespuesta, Exception ex)
     {
         objRespuesta.Success = false;
         objRespuesta.Data = default;
-        objRespuesta.Error = ex.GetBaseException().Message;
+        objRespuesta.Error = "No se pudo completar la operación de datos.";
         objRespuesta.Codigo = CodigosRespuesta.Error;
 
         if (ex is DbUpdateConcurrencyException)
@@ -196,9 +197,15 @@ public class RepositorioAD<TEntity> : IRepositorioAD<TEntity>
                 case 2601: // índice único
                 case 2627: // restricción UNIQUE o PK
                     objRespuesta.Codigo = CodigosRespuesta.Conflicto;
+                    objRespuesta.Error = "El registro ya existe o entra en conflicto con otra operación.";
                     break;
                 case 547:  // FK o CHECK
                     objRespuesta.Codigo = CodigosRespuesta.Validacion;
+                    objRespuesta.Error = "Los datos relacionados no existen o no cumplen las reglas del registro.";
+                    break;
+                case 1205: // interbloqueo entre operaciones simultáneas
+                    objRespuesta.Codigo = CodigosRespuesta.Conflicto;
+                    objRespuesta.Error = "Otra operación se ejecutó al mismo tiempo. Actualizá e intentá nuevamente.";
                     break;
             }
         }

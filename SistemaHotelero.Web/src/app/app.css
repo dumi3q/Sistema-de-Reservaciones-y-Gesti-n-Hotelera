@@ -1,0 +1,27 @@
+.navigation-error {
+  position: fixed;
+  z-index: 10000;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90vw, 38rem);
+  padding: 1rem;
+  border: 2px solid #8a642f;
+  border-radius: 0.8rem;
+  background: #fff5dc;
+  color: #352a18;
+  box-shadow: 0 4px 20px #0002;
+}
+.navigation-error p {
+  margin: 0 0 0.75rem;
+}
+.navigation-error button {
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #304b3d;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+}

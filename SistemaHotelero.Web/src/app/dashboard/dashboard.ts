@@ -1,132 +1,127 @@
 import { DatePipe, PercentPipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Arrival, DashboardDemoService } from '../core/demo/dashboard-demo.service';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
+import type { HotelPanel } from '../../../../ContratosFrontend/informacion.models';
+import { hotelToday, shiftDate } from '../../../../ContratosFrontend/informacion.models';
+import { InformacionApiService } from '../core/informacion/informacion-api.service';
+import { InformacionStateService } from '../core/informacion/informacion-state.service';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Presenta la agenda, el calendario y los indicadores del personal. Combina los movimientos de
- * DashboardDemoService con el inventario de HotelDemoService.
- */
+/** Muestra inventario actual y agenda real. Elegir otro día no inventa una ocupación histórica. */
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
   imports: [RouterLink, DatePipe, PercentPipe, Skeleton],
+  providers: [InformacionStateService],
   templateUrl: './dashboard.html',
-  styleUrls: ['../shared/explorer.css', './dashboard.css', './calendar.css'],
+  styleUrls: [
+    '../shared/explorer.css',
+    './dashboard.css',
+    './calendar.css',
+    '../shared/inventario-admin.css',
+  ],
 })
-export class Dashboard implements OnInit {
-  private readonly source = inject(DashboardDemoService);
-  readonly hotel = inject(HotelDemoService);
-  readonly loading = signal(true);
-  readonly error = signal('');
-  readonly events = signal<Arrival[]>([]);
-  readonly day = signal(this.source.referenceDate);
-  readonly month = signal(new Date('2026-12-01T12:00:00Z'));
+export class Dashboard {
+  readonly state = inject(InformacionStateService);
+  private readonly api = inject(InformacionApiService);
+  readonly data = signal<HotelPanel | null>(null);
+  readonly day = signal(hotelToday());
+  readonly month = signal(new Date(this.day().slice(0, 7) + '-01T12:00:00Z'));
   readonly selectedKind = signal<'Llegada' | 'Salida'>('Llegada');
+  readonly eventPage = signal(1);
   readonly weekdayNames = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-  /** Nombre del mes que se muestra en el calendario. */
+  readonly stateNames = [
+    '',
+    'Disponibles',
+    'Reservadas',
+    'Ocupadas',
+    'En limpieza',
+    'En mantenimiento',
+    'Bloqueadas',
+    'Fuera de servicio',
+  ];
   readonly monthLabel = computed(() =>
     new Intl.DateTimeFormat('es', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
       this.month(),
     ),
   );
-
-  /** Movimientos programados para el día seleccionado. */
-  readonly dayEvents = computed(() => this.events().filter((event) => event.date === this.day()));
-
-  /** Movimientos del día que coinciden con el filtro de llegadas o salidas. */
-  readonly visibleEvents = computed(() =>
-    this.dayEvents()
-      .filter((event) => event.kind === this.selectedKind())
-      .sort((a, b) => a.time.localeCompare(b.time)),
+  readonly dayEvents = computed(
+    () => this.data()?.movimientos.filter((e) => e.fecha === this.day()) ?? [],
   );
-
-  /** Indicadores de disponibilidad y ocupación estimados para la fecha. */
-  readonly availability = computed(() => {
-    const start = this.day();
-    const date = new Date(start + 'T12:00:00Z');
-    date.setUTCDate(date.getUTCDate() + 1);
-    const end = date.toISOString().slice(0, 10);
-    const maintenance = this.hotel.rooms.filter((room) => room.maintenance).length;
-    const unavailable = this.hotel.rooms.filter(
-      (room) => !room.maintenance && !this.hotel.isAvailable(room, start, end, 1),
-    );
-    // Estimación de la demo: parte de las habitaciones no disponibles ya tiene ingreso registrado.
-    const occupied = unavailable.filter((_, index) => index % 2 === 0);
-    return {
-      maintenance,
-      reserved: unavailable.length - occupied.length,
-      occupied: occupied.length,
-      available: this.hotel.rooms.length - maintenance - unavailable.length,
-      guests: occupied.reduce((total, room) => total + Math.min(room.adults, 2), 0),
-      rate: occupied.length / (this.hotel.rooms.length - maintenance),
-    };
-  });
-
-  /** Celdas del calendario, incluidas las fechas contiguas y los días con movimientos. */
+  readonly filteredEvents = computed(() =>
+    this.dayEvents().filter((e) => e.tipo === this.selectedKind()),
+  );
+  readonly visibleEvents = computed(() =>
+    this.filteredEvents().slice((this.eventPage() - 1) * 20, this.eventPage() * 20),
+  );
+  readonly eventPages = computed(() => Math.max(1, Math.ceil(this.filteredEvents().length / 20)));
   readonly calendarDays = computed(() => {
-    const month = this.month();
-    const first = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1));
-    const offset = (first.getUTCDay() + 6) % 7;
+    const month = this.month(),
+      first = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)),
+      offset = (first.getUTCDay() + 6) % 7;
     return Array.from({ length: 42 }, (_, index) => {
       const date = new Date(
-        Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1 - offset + index),
-      );
-      const key = date.toISOString().slice(0, 10);
+          Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1 - offset + index),
+        ),
+        key = date.toISOString().slice(0, 10);
       return {
         key,
         number: date.getUTCDate(),
         inMonth: date.getUTCMonth() === month.getUTCMonth(),
-        hasEvents: this.events().some((event) => event.date === key),
+        hasEvents: this.data()?.movimientos.some((e) => e.fecha === key) ?? false,
       };
     });
   });
-
-  /** Carga la agenda de prueba y muestra un aviso si falla la consulta. */
-  async ngOnInit() {
-    try {
-      this.events.set(await this.source.load());
-    } catch {
-      this.error.set('No se pudo cargar el resumen. Intenta recargar la página.');
-    } finally {
-      this.loading.set(false);
+  constructor() {
+    effect(() => {
+      this.state.identity();
+      untracked(() => {
+        this.data.set(null);
+        void this.load();
+      });
+    });
+  }
+  /** Consulta seis semanas de agenda y actualiza el resumen del momento presente. */
+  async load(): Promise<void> {
+    if (!this.state.canPanel()) return;
+    const start = this.calendarDays()[0].key;
+    await this.state.read(
+      () => this.api.panel(start, shiftDate(start, 42)),
+      (data) => this.data.set(data),
+      () => this.data.set(null),
+    );
+  }
+  /** Cuenta movimientos por habitación, sin tratar una reserva de varias habitaciones como una sola fila. */
+  count(kind: 'Llegada' | 'Salida'): number {
+    return this.dayEvents().filter((e) => e.tipo === kind).length;
+  }
+  /** Recupera una cifra del resumen actual calculado por el servidor. */
+  rooms(state: number): number {
+    return this.data()?.porEstado.find((s) => s.estado === state)?.cantidad ?? 0;
+  }
+  /** Avanza el calendario y consulta nuevamente la agenda del mes seleccionado. */
+  shiftMonth(change: number): void {
+    const current = this.month(),
+      next = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + change, 1));
+    this.month.set(next);
+    this.day.set(next.toISOString().slice(0, 10));
+    this.eventPage.set(1);
+    void this.load();
+  }
+  /** Selecciona un día de la agenda; los indicadores actuales conservan su significado. */
+  selectDay(key: string): void {
+    const oldMonth = this.month().toISOString().slice(0, 7);
+    this.day.set(key);
+    this.eventPage.set(1);
+    if (oldMonth !== key.slice(0, 7)) {
+      this.month.set(new Date(key.slice(0, 7) + '-01T12:00:00Z'));
+      void this.load();
     }
   }
-
-  /** Cuenta las llegadas o salidas programadas para el día seleccionado. */
-  count(kind: 'Llegada' | 'Salida'): number {
-    return this.dayEvents().filter((event) => event.kind === kind).length;
-  }
-
-  /** Avanza o retrocede el mes que muestra el calendario. */
-  shiftMonth(change: number) {
-    const current = this.month();
-    this.month.set(new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + change, 1)));
-  }
-
-  /** Selecciona una fecha y actualiza el período mostrado en la agenda. */
-  selectDay(key: string) {
-    this.day.set(key);
-    this.month.set(new Date(key.slice(0, 7) + '-01T12:00:00Z'));
-  }
-
-  /** Vuelve a la fecha de referencia de la demo. */
-  resetDate() {
-    this.day.set(this.source.referenceDate);
-    this.month.set(new Date('2026-12-01T12:00:00Z'));
-  }
-
-  /** Cuenta las habitaciones disponibles de un edificio para el día seleccionado. */
-  availableInBuilding(code: string): number {
-    const date = new Date(this.day() + 'T12:00:00Z');
-    date.setUTCDate(date.getUTCDate() + 1);
-    return this.hotel.rooms.filter(
-      (room) =>
-        room.building === code &&
-        this.hotel.isAvailable(room, this.day(), date.toISOString().slice(0, 10), 1),
-    ).length;
+  /** Vuelve al día del hotel indicado por el servidor, o al reloj local de Costa Rica antes de la primera carga. */
+  resetDate(): void {
+    this.day.set(this.data()?.hoy ?? hotelToday());
+    this.month.set(new Date(this.day().slice(0, 7) + '-01T12:00:00Z'));
+    this.eventPage.set(1);
+    void this.load();
   }
 }

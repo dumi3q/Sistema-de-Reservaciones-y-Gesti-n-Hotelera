@@ -12,19 +12,24 @@ using Microsoft.EntityFrameworkCore;
 using SistemaHotelero.AccesoDatos.Contexto;
 using SistemaHotelero.API.Controllers.Servicios;
 using SistemaHotelero.Dominio.Entidades;
+using SistemaHotelero.Dominio.Contratos;
+using SistemaHotelero.Dominio.InterfazLN;
+using SistemaHotelero.API.Extensiones;
 
 namespace SistemaHotelero.API.Controllers;
 
+/// <summary>Gestiona verificación y recuperación de correo; usa protección temporal y revoca las sesiones al cambiar la contraseña.</summary>
 [ApiController]
 [Route("api/Auth")]
 [EnableRateLimiting("Credenciales")]
 public sealed class CredencialesController(
-    HotelContext db, IDataProtectionProvider protection, IConfiguration config,
-    ILogger<CredencialesController> logger) : ControllerBase
+    HotelContext db, IDataProtectionProvider protection,
+    ICorreoTransaccional correoTransaccional, IVerificacionCorreoLN verificacion) : ControllerBase
 {
     private const string RespuestaRecuperacion =
         "Si el correo corresponde a una cuenta activa, recibirás un código de recuperación.";
 
+    /// <summary>Genera un código temporal sin revelar si el correo pertenece a una cuenta.</summary>
     [HttpPost("RecuperarContrasena")]
     [EndpointSummary("Solicita un código de recuperación de contraseña por correo.")]
     public async Task<IActionResult> Recuperar(RecuperarSolicitud solicitud, CancellationToken ct)
@@ -32,48 +37,34 @@ public sealed class CredencialesController(
         var email = solicitud.Email.Trim();
         var usuario = await db.Usuarios.AsNoTracking()
             .SingleOrDefaultAsync(u => u.Activo && u.Email == email, ct);
-        var correo = config.GetSection("Correo");
-        if (usuario is null || !correo.GetValue("Activo", false))
-            return Accepted(new { mensaje = RespuestaRecuperacion });
-
-        var servidor = correo["Servidor"];
-        if (string.IsNullOrWhiteSpace(servidor) ||
-            !MailAddress.TryCreate(correo["Remitente"], out var remitente) ||
-            !MailAddress.TryCreate(usuario.Email, out var destino))
-            return Accepted(new { mensaje = RespuestaRecuperacion });
-
-        var puerto = correo.GetValue("Puerto", 587);
-        if (puerto is < 1 or > 65535)
-            return Accepted(new { mensaje = RespuestaRecuperacion });
-
-        var codigo = Protector(usuario).Protect("restablecer", TimeSpan.FromMinutes(20));
-        using var mensaje = new MailMessage(remitente, destino)
+        if (usuario is not null && correoTransaccional.Disponible)
         {
-            Subject = "Recuperación de contraseña del hotel",
-            Body = $"Usá este código en la opción de restablecer contraseña. Vence en 20 minutos.\n\n{codigo}"
-        };
-        using var smtp = new SmtpClient(servidor, puerto)
-        {
-            EnableSsl = true,
-            UseDefaultCredentials = false
-        };
-        if (!string.IsNullOrWhiteSpace(correo["Usuario"]))
-            smtp.Credentials = new NetworkCredential(correo["Usuario"], correo["Contrasena"]);
-
-        using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limite.CancelAfter(TimeSpan.FromSeconds(10));
-        try
-        {
-            await smtp.SendMailAsync(mensaje, limite.Token);
-        }
-        catch (Exception error) when (!ct.IsCancellationRequested &&
-            error is SmtpException or OperationCanceledException)
-        {
-            logger.LogWarning("No se pudo entregar un correo de recuperación.");
+            var codigo = Protector(usuario).Protect("restablecer", TimeSpan.FromMinutes(20));
+            await correoTransaccional.EnviarAsync(new MensajeCorreo(usuario.Email,
+                "Recuperación de contraseña de HotelHub",
+                $"Usá este código para restablecer tu contraseña. Vence en 20 minutos.\n\n{codigo}"), ct);
         }
         return Accepted(new { mensaje = RespuestaRecuperacion });
     }
 
+    /// <summary>Confirma el desafío de correo sin iniciar sesión ni devolver credenciales.</summary>
+    /// <summary>Consume el código de seis dígitos a través de la lógica de verificación.</summary>
+    [HttpPost("VerificarCorreo")]
+    public async Task<IActionResult> VerificarCorreo(VerificarCorreoSolicitud solicitud, CancellationToken ct) =>
+        this.Responder(await verificacion.ConfirmarAsync(solicitud.Email, solicitud.Codigo, ct));
+
+    /// <summary>La misma respuesta pública evita revelar qué correos tienen cuentas pendientes.</summary>
+    /// <summary>Solicita un nuevo desafío sin exponer el estado de otras cuentas.</summary>
+    [HttpPost("ReenviarVerificacion")]
+    public async Task<IActionResult> ReenviarVerificacion(RecuperarSolicitud solicitud, CancellationToken ct)
+    {
+        if (!correoTransaccional.Disponible)
+            return StatusCode(503, new { mensaje = "El envío de correo no está disponible. Contactá al hotel." });
+        await verificacion.EnviarAsync(solicitud.Email, ct);
+        return Accepted(new { mensaje = "Si hay una cuenta pendiente, recibirás un código. Revisá spam y esperá un minuto antes de reenviar.", esperaSegundos = 60 });
+    }
+
+    /// <summary>Comprueba el código temporal y cambia la contraseña una sola vez.</summary>
     [HttpPost("RestablecerContrasena")]
     [EndpointSummary("Usa un código de correo para establecer una contraseña nueva.")]
     public async Task<IActionResult> Restablecer(RestablecerSolicitud solicitud, CancellationToken ct)
@@ -90,6 +81,7 @@ public sealed class CredencialesController(
             : Conflict(new { mensaje = "La contraseña cambió. Solicitá un código nuevo." });
     }
 
+    /// <summary>Exige la contraseña actual para cambiarla desde una sesión autorizada.</summary>
     [Authorize]
     [HttpPost("CambiarContrasena")]
     [EndpointSummary("Cambia la contraseña del usuario conectado y revoca sus sesiones.")]
@@ -110,10 +102,12 @@ public sealed class CredencialesController(
             : Conflict(new { mensaje = "La contraseña cambió durante la operación." });
     }
 
+    /// <summary>Vincula el código con la contraseña vigente para invalidarlo después del cambio.</summary>
     private ITimeLimitedDataProtector Protector(Usuario usuario) => protection
         .CreateProtector("SistemaHotelero.RecuperarContrasena.v1", usuario.Id.ToString(), usuario.PasswordHash)
         .ToTimeLimitedDataProtector();
 
+    /// <summary>Descarta códigos alterados, vencidos o asociados a otra contraseña.</summary>
     private bool CodigoValido(Usuario usuario, string codigo)
     {
         try
@@ -126,6 +120,7 @@ public sealed class CredencialesController(
         }
     }
 
+    /// <summary>Actualiza la contraseña y revoca todas las familias de sesión en la misma transacción.</summary>
     private async Task<bool> GuardarAsync(Usuario usuario, string nueva, CancellationToken ct)
     {
         var hash = new PasswordHasher<Usuario>().HashPassword(usuario, nueva);
@@ -155,6 +150,10 @@ public sealed class CredencialesController(
         await transaccion.CommitAsync(ct);
         return true;
     }
+
+    public sealed record VerificarCorreoSolicitud(
+        [Required, EmailAddress, StringLength(150)] string Email,
+        [Required, RegularExpression(@"^\d{6}$")] string Codigo);
 
     public sealed record RecuperarSolicitud([Required, EmailAddress, StringLength(150)] string Email);
     public sealed record RestablecerSolicitud(

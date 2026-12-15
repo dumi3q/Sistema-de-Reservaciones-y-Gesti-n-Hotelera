@@ -59,3 +59,63 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* El historial y la cotización usan áreas compactas con controles de tamaño táctil. */
+.cart-line {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.cart-line .field {
+  margin-top: 0.7rem;
+}
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+  padding: 1rem;
+  margin-bottom: 0.5rem;
+  background: #fff;
+  color: #243c2d;
+  border: 1px solid #c4d0c7;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.history-row small {
+  display: block;
+  margin-top: 0.4rem;
+}
+.quote,
+.uncertain {
+  padding: 1rem;
+  border-radius: 8px;
+  margin-block: 1rem;
+  background: #edf3ee;
+  border: 1px solid #b4c9b9;
+}
+.error-message {
+  padding: 1rem;
+  background: #fff0ec;
+  color: #772b21;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #377a54;
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.field input,
+.field textarea {
+  min-height: 44px;
+  padding: 0.6rem;
+  font: inherit;
+}
+summary {
+  cursor: pointer;
+  padding-block: 0.8rem;
+}

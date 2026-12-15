@@ -27,3 +27,37 @@
     gap: 5px;
   }
 }
+
+.audit-table {
+  max-height: 520px;
+  overflow: auto;
+  margin: 14px 0;
+}
+.audit-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 15px;
+}
+.audit-table th,
+.audit-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.audit-table thead th {
+  position: sticky;
+  top: 0;
+  background: #edf3ea;
+}
+.audit-table small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.audit-table pre {
+  max-width: 350px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}

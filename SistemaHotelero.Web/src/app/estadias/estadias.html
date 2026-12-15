@@ -1,160 +1,169 @@
-<section class="page" aria-labelledby="stay-title" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="stays-title">
   <header class="page-heading">
     <div>
-      <p class="eyebrow">RECEPCIÓN</p>
-      <h1 id="stay-title">Estadías</h1>
-      <p>Gestiona las llegadas, las habitaciones alojadas y las salidas.</p>
+      <p class="eyebrow">RECEPCIÓN DIARIA</p>
+      <h1 id="stays-title">Llegadas, estadías y salidas</h1>
+      <p>
+        Los ingresos generan cargos y accesos. Las salidas revisan la cuenta y envían las
+        habitaciones a limpieza.
+      </p>
     </div>
-    <a class="action secondary" routerLink="/explorar/reservaciones">Ver reservaciones</a>
+    <a class="action secondary" routerLink="/explorar/reservaciones">Todas las reservas</a>
   </header>
-
-  <p class="demo-note-inline">Datos de prueba. Los movimientos se reinician al recargar.</p>
-
-  <div class="stay-tools">
-    <div class="segments" role="group" aria-label="Tipo de movimiento">
-      <button type="button" [attr.aria-pressed]="tab() === 'llegadas'" (click)="select('llegadas')">
-        Llegadas <span>{{ loading() ? '–' : groups().llegadas.length }}</span>
-      </button>
-      <button type="button" [attr.aria-pressed]="tab() === 'alojados'" (click)="select('alojados')">
-        Alojados <span>{{ loading() ? '–' : groups().alojados.length }}</span>
-      </button>
-      <button type="button" [attr.aria-pressed]="tab() === 'salidas'" (click)="select('salidas')">
-        Salidas <span>{{ loading() ? '–' : groups().salidas.length }}</span>
-      </button>
-    </div>
-    <div class="stay-filters">
-      <label class="field"
-        >Buscar
-        <input
-          #staySearch
-          type="search"
-          placeholder="Huésped, habitación o reserva"
-          [value]="query()"
-          (input)="query.set(staySearch.value)"
-        />
-      </label>
-      <label class="field"
-        >Fecha de movimientos
-        <input
-          #day
-          type="date"
-          required
-          [value]="date()"
-          [disabled]="tab() === 'alojados'"
-          (change)="changeDate(day.value); day.value = date()"
-        />
-      </label>
-    </div>
-  </div>
-
-  <p class="notice" role="status">{{ message() }}</p>
-  <div
-    class="reception-panel records"
-    tabindex="0"
-    role="region"
-    aria-label="Movimientos de estadía"
-  >
-    @if (loading()) {
-      <div class="loading-rows" aria-label="Cargando estadías" role="status">
-        @for (row of [1, 2, 3, 4]; track row) {
-          <app-skeleton [height]="52" />
-        }
-      </div>
-    } @else {
-      @for (item of rows(); track item.id) {
-        <article class="record stay-record">
-          <div>
-            <a
-              class="record-title"
-              routerLink="/explorar/huespedes"
-              [queryParams]="{ huesped: item.guestId }"
-              >{{ item.guest }}</a
-            >
-            <small>{{ item.id }} · {{ item.guests }} adultos</small>
-            <a
-              class="contact-link"
-              routerLink="/explorar/huespedes"
-              [queryParams]="{ huesped: item.guestId }"
-              >Contactar</a
-            >
-          </div>
-          <div>
-            <small>Habitación</small><strong>{{ item.roomId }}</strong>
-          </div>
-          <div><small>Entrada</small>{{ item.start | date: 'dd/MM/yyyy' : 'UTC' }}</div>
-          <div><small>Salida</small>{{ item.end | date: 'dd/MM/yyyy' : 'UTC' }}</div>
-          <span class="badge" [attr.data-status]="item.status">{{ item.status }}</span>
-          <div class="record-action">
-            @switch (item.status) {
-              @case ('Confirmada') {
-                <button class="action primary" type="button" (click)="register(item)">
-                  Registrar check-in
-                </button>
-              }
-              @case ('Alojado') {
-                <button class="action secondary" type="button" (click)="confirmCheckout(item)">
-                  Registrar check-out
-                </button>
-              }
-              @case ('Finalizada') {
-                <a
-                  class="action secondary"
-                  routerLink="/explorar/caja"
-                  [queryParams]="{ cuenta: item.id }"
-                  >Ver cuenta</a
-                >
-              }
-              @case ('Pendiente') {
-                <a
-                  class="action secondary"
-                  routerLink="/explorar/reservaciones"
-                  [queryParams]="{ buscar: item.id }"
-                  >Ver reserva</a
-                >
-              }
-            }
-          </div>
-        </article>
-      } @empty {
-        @if (query()) {
-          <div class="empty">
-            No hay resultados para esa búsqueda.
-            <button
-              class="action secondary"
-              type="button"
-              (click)="query.set(''); staySearch.focus()"
-            >
-              Limpiar búsqueda
-            </button>
-          </div>
-        } @else {
-          <p class="empty">
-            {{
-              tab() === 'alojados'
-                ? 'No hay huéspedes alojados.'
-                : 'No hay ' + tab() + ' para la fecha elegida.'
-            }}
-          </p>
-        }
-      }
-    }
-  </div>
-</section>
-
-<dialog #checkoutDialog aria-labelledby="checkout-title" (close)="pending.set(null)">
-  @if (pending(); as item) {
-    <h2 id="checkout-title">Confirmar salida</h2>
-    <p>
-      Registra el check-out de <strong>{{ item.guest }}</strong
-      >, habitación {{ item.roomId }}.
-    </p>
-    <div class="dialog-actions">
-      <button class="action secondary" type="button" autofocus (click)="checkoutDialog.close()">
-        Volver
-      </button>
-      <button class="action primary" type="button" (click)="register(item)">
-        Confirmar check-out
-      </button>
-    </div>
+  @if (ops.error()) {
+    <p class="form-error" role="alert">{{ ops.error() }}</p>
   }
-</dialog>
+  @if (ops.message()) {
+    <p class="notice" role="status">{{ ops.message() }}</p>
+  }
+  <app-recepcion-operacion />
+  <div class="reception-toolbar">
+    <label class="field"
+      >Fecha del tablero<input
+        type="date"
+        [ngModel]="date()"
+        (ngModelChange)="date.set($event); page.set(1)" /></label
+    ><label class="field"
+      >Buscar<input
+        [ngModel]="query()"
+        (ngModelChange)="query.set($event); page.set(1)"
+        placeholder="Reserva, cliente o habitación" /></label
+    ><button
+      class="action secondary"
+      [disabled]="ops.loading() || ops.busy()"
+      (click)="ops.load(true)"
+    >
+      Actualizar estados
+    </button>
+  </div>
+  <div class="reception-actions" role="group" aria-label="Listas de recepción">
+    <button
+      class="action secondary"
+      [class.active-tab]="tab() === 'llegadas'"
+      [attr.aria-pressed]="tab() === 'llegadas'"
+      (click)="select('llegadas')"
+    >
+      Llegadas · {{ groups().llegadas.length }}</button
+    ><button
+      class="action secondary"
+      [class.active-tab]="tab() === 'alojados'"
+      [attr.aria-pressed]="tab() === 'alojados'"
+      (click)="select('alojados')"
+    >
+      Alojados · {{ groups().alojados.length }}</button
+    ><button
+      class="action secondary"
+      [class.active-tab]="tab() === 'salidas'"
+      [attr.aria-pressed]="tab() === 'salidas'"
+      (click)="select('salidas')"
+    >
+      Salidas previstas o vencidas · {{ groups().salidas.length }}
+    </button>
+  </div>
+  <article class="reception-panel">
+    @if (ops.loading()) {
+      <app-skeleton [height]="240" />
+    } @else {
+      <div class="table-scroll">
+        <table class="reception-table">
+          <thead>
+            <tr>
+              <th>Reserva y cliente</th>
+              <th>Habitaciones</th>
+              <th>Estado y fechas</th>
+              <th>Cuenta</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (booking of rows(); track booking.id) {
+              <tr>
+                <td>
+                  <strong>{{ booking.codigo }}</strong
+                  ><br />{{ booking.clienteNombre }}
+                </td>
+                <td>
+                  @for (room of booking.habitaciones; track room.habitacionId) {
+                    <div>{{ room.habitacion }}</div>
+                  }
+                </td>
+                <td>
+                  <span
+                    class="status-badge"
+                    [class.pending]="booking.estado === 1"
+                    [class.occupied]="booking.estado === 3"
+                    >{{ status(booking.estado) }}</span
+                  ><br />{{ booking.fechaInicio | date: 'dd/MM/yyyy' : 'UTC' }} —
+                  {{ booking.fechaFin | date: 'dd/MM/yyyy' : 'UTC' }}
+                  @if (checkInDate(booking); as entered) {
+                    <br />Ingreso: {{ entered | date: 'dd/MM/yyyy HH:mm' }}
+                  }
+                </td>
+                <td>
+                  Saldo: {{ booking.saldo ?? 0 | currency: 'USD' }}
+                  @if (booking.cuentaId) {
+                    <br /><a
+                      routerLink="/explorar/caja"
+                      [queryParams]="{ cuenta: booking.cuentaId }"
+                      >Consultar caja</a
+                    >
+                  }
+                </td>
+                <td>
+                  <div class="reception-actions">
+                    @if (booking.estado === 1) {
+                      <span>Pendiente de anticipo</span>
+                    }
+                    @if (booking.estado === 2) {
+                      <button
+                        class="action primary"
+                        [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+                        (click)="ops.prepare('checkIn', booking)"
+                      >
+                        Check-in {{ booking.codigo }}
+                      </button>
+                    }
+                    @if (booking.estado === 3) {
+                      <button
+                        class="action primary"
+                        [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+                        (click)="ops.prepare('checkOut', booking)"
+                      >
+                        Check-out {{ booking.codigo }}
+                      </button>
+                    }
+                    <a
+                      class="action secondary"
+                      routerLink="/explorar/reservaciones"
+                      [queryParams]="{ reserva: booking.id }"
+                      >Ver detalle</a
+                    >
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">
+                  No hay registros con esta fecha, pestaña y búsqueda. En Alojados se muestran todas
+                  las estadías en curso.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="reception-pages">
+        <button class="action secondary" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+          Anterior</button
+        ><span>{{ page() }} / {{ pages() }}</span
+        ><button
+          class="action secondary"
+          [disabled]="page() >= pages()"
+          (click)="page.set(page() + 1)"
+        >
+          Siguiente
+        </button>
+      </div>
+    }
+  </article>
+</section>

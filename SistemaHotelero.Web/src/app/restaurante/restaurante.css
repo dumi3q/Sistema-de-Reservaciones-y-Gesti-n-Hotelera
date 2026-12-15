@@ -529,3 +529,19 @@ a.table-action {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* El salón utiliza siete estados reales y mantiene avisos compactos. */
+.attention-summary {
+  grid-template-columns: repeat(7, minmax(110px, 1fr));
+  overflow-x: auto;
+}
+.reserved {
+  --tone: #4b5e91;
+  --tile: #edf0fa;
+  --tile-border: #c7cee5;
+}
+.ready {
+  --tone: #285c43;
+  --tile: #dff2e6;
+  --tile-border: #95bea3;
+}

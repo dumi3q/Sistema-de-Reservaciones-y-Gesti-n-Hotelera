@@ -1,16 +1,13 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { ConfiguracionDemoService } from '../core/demo/configuracion-demo.service';
-import { GuestBookingDemoService } from '../core/demo/guest-booking-demo.service';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
+import { Component, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { BookingRequest, HotelQuote } from '../../../../ContratosFrontend/hospedaje.models';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { HospedajeApiService } from '../core/hospedaje/hospedaje-api.service';
 import { readReservationDraft, reservationParams } from '../core/demo/reservation-selection';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Resume la habitación, las fechas y los importes antes del pago. Consulta HotelDemoService y
- * ConfiguracionDemoService, y conserva la selección al navegar.
- */
+/** Cotiza con el servidor y crea una reserva pendiente; permite elegir el pago simulado o conservarlo pendiente. */
 @Component({
   selector: 'app-confirmar-reserva',
   imports: [CurrencyPipe, DatePipe, RouterLink, Skeleton],
@@ -18,73 +15,59 @@ import { Skeleton } from '../shared/skeleton/skeleton';
   styleUrls: ['../shared/explorer.css', '../shared/recepcion.css', './confirmar-reserva.css'],
 })
 export class ConfirmarReserva {
-  private readonly configuration = inject(ConfiguracionDemoService);
-  readonly settings = this.configuration.settings;
-
-  /** Anticipo estimado según la tarifa cotizada y la configuración. */
-  readonly deposit = computed(() =>
-    this.configuration.estimateDeposit(this.nightly(), this.nights),
-  );
-  private readonly hotel = inject(HotelDemoService);
-  private readonly guest = inject(GuestBookingDemoService);
+  private readonly api = inject(HospedajeApiService);
+  private readonly router = inject(Router);
   readonly draft = readReservationDraft(inject(ActivatedRoute).snapshot.queryParamMap);
   readonly params = this.draft ? reservationParams(this.draft) : {};
-  readonly loading = this.guest.loading;
+  // Conserva el contacto de muestra hasta integrar los datos públicos de recepción.
+  readonly advisorLink =
+    'mailto:reservas@hotelhub.example?subject=' +
+    encodeURIComponent('Consulta de reservación') +
+    '&body=' +
+    encodeURIComponent(
+      'Quisiera ayuda con la habitación ' +
+        (this.draft?.roomId ?? '') +
+        ', del ' +
+        (this.draft?.start ?? '') +
+        ' al ' +
+        (this.draft?.end ?? '') +
+        '.',
+    );
+  readonly loading = signal(true);
+  readonly saving = signal(false);
+  readonly error = signal('');
+  readonly quote = signal<HotelQuote | null>(null);
+  private request: BookingRequest | null = null;
 
-  /** Habitación indicada en los datos de la reserva. */
-  readonly room = computed(() => this.hotel.rooms.find((item) => item.id === this.draft?.roomId));
-  readonly nights = this.draft
-    ? (Date.parse(this.draft.end) - Date.parse(this.draft.start)) / 86400000
-    : 0;
-
-  /** Enlace de correo con la selección incluida en el borrador. */
-  readonly advisorLink = computed(() => {
-    const room = this.room();
-    const draft = this.draft;
-    if (!room || !draft) {
-      return '';
+  /** Revalida disponibilidad y obtiene precios, descuento, impuestos y anticipo de SQL Server. */
+  async ngOnInit(): Promise<void> {
+    try {
+      if (!this.draft) throw new Error('Selecciona una habitación y unas fechas válidas.');
+      this.request = this.api.request(Number(this.draft.roomId), this.draft);
+      this.quote.set(await this.api.quote(this.request));
+    } catch (error) {
+      this.error.set(
+        error instanceof Error && !('status' in error) ? error.message : apiFailure(error).message,
+      );
+    } finally {
+      this.loading.set(false);
     }
+  }
 
-    const subject = 'Consulta de reserva · HotelHub';
-    const body = [
-      'Hola, quisiera ayuda para reservar esta estadía:',
-      '',
-      'Habitación: ' + room.id + ' · ' + room.type,
-      'Entrada: ' + draft.start.split('-').reverse().join('/'),
-      'Salida: ' + draft.end.split('-').reverse().join('/'),
-      'Adultos: ' + draft.guests,
-      '',
-      '¿Podrían confirmarme la disponibilidad y los pasos para reservar? Gracias.',
-    ].join('\r\n');
-
-    return (
-      'mailto:reservas@hotelhub.example?subject=' +
-      encodeURIComponent(subject) +
-      '&body=' +
-      encodeURIComponent(body)
-    );
-  });
-
-  /** Precio cotizado por noche para la fecha de entrada. */
-  readonly nightly = computed(() => {
-    const room = this.room();
-    return room && this.draft ? this.hotel.quoteRoomPrice(room, this.draft.start) : 0;
-  });
-
-  /** Indica si la habitación se puede reservar con la selección actual. */
-  readonly available = computed(() => {
-    const room = this.room();
-    const draft = this.draft;
-    return (
-      !!room &&
-      !!draft &&
-      draft.start >= this.guest.referenceDate &&
-      this.hotel.isAvailable(room, draft.start, draft.end, draft.guests)
-    );
-  });
-
-  /** Solicita la carga de reservas para mostrar la disponibilidad de la selección. */
-  ngOnInit() {
-    void this.guest.load();
+  /** Guarda una sola vez; la API vuelve a comprobar disponibilidad dentro de su transacción. */
+  async create(): Promise<void> {
+    if (!this.request || !this.quote() || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    try {
+      const reservation = await this.api.create(this.request);
+      await this.router.navigate(['/visitar/pago-reserva'], {
+        queryParams: { reserva: reservation.id, nueva: true },
+      });
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

@@ -1,61 +1,62 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter-orders" text="Volver" /></ion-buttons
-    ><ion-title>Detalle de comanda</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter-orders" text="Pedidos" /></ion-buttons
+    ><ion-title>Detalle del pedido</ion-title></ion-toolbar
   ></ion-header
 ><ion-content
   ><main class="page-pad">
-    @if (order(); as order) {
-    <p class="eyebrow">MESA {{ order.tableId }}</p>
-    <h1>{{ order.id }}</h1>
-    <ion-badge [color]="order.status === 'Listo' ? 'warning' : 'primary'" role="status">{{ order.status }}</ion-badge>
-    <p class="feedback" role="status">{{ message() }}</p>
-    <p>Creada {{ order.created | date:'dd/MM/yyyy HH:mm' }}</p>
-    <ion-card
-      ><ion-card-content>
-        @for (line of order.lines; track line.dishId) {
-        <div class="between order-line">
-          <strong>{{ line.quantity }} × {{ line.name }}</strong
-          ><span>{{ line.price * line.quantity | currency:'USD' }}</span>
-        </div>
-        } @if (order.note) {
-        <p><strong>Indicaciones:</strong> {{ order.note }}</p>
+    @if(state.message()){
+    <p class="feedback" role="status">{{state.message()}}</p>
+    }@if(state.error()){
+    <p class="field-error" role="alert">{{state.error()}}</p>
+    }@if(state.uncertain()){
+    <p role="alert">El estado puede haber cambiado. Actualizá el pedido antes de otra acción.</p>
+    }
+    <ion-button fill="outline" [disabled]="state.loading()||state.busy()" (click)="load()"
+      >Actualizar pedido</ion-button
+    >
+    @if(state.loading()){<app-view-state state="loading" />}@else if(state.detail();as order){
+    <h1>Pedido #{{order.id}}</h1>
+    <ion-badge>{{states[order.estadoPedido]}}</ion-badge>
+    <p>{{order.modalidad===1?'Servicio a habitación':'Servicio de restaurante'}} · {{order.ubicacionEntrega}}</p>
+    <p>{{order.fechaPedidoUtc|date:'short':'-0600'}}</p>
+    @if(order.instrucciones){
+    <section class="feedback">
+      <h2>Indicaciones</h2>
+      <p>{{order.instrucciones}}</p>
+    </section>
+    }
+    <ul>
+      @for(line of order.detalles;track $index){
+      <li>
+        <strong>{{line.cantidad}} × {{line.platillo}}</strong>
+        <p>{{line.total|currency:'USD'}}</p>
+        @if(line.instrucciones){
+        <p>Nota: {{line.instrucciones}}</p>
         }
-        <h2>Subtotal {{ work.total(order.lines) | currency:'USD' }}</h2></ion-card-content
-      ></ion-card
-    >
-    @if (order.status === 'Listo') {
-    <ion-button expand="block" [disabled]="!work.hotel.online()" (click)="confirm('deliver')"
-      >Confirmar entrega en mesa {{ order.tableId }}</ion-button
-    >
-    } @if (order.status === 'Confirmado') {
-    <ion-button
+      </li>
+      }
+    </ul>
+    <p>Total: <strong>{{order.total|currency:'USD'}}</strong></p>
+    @if(next();as target){<ion-button expand="block" [disabled]="state.busy()||state.uncertain()" (click)="confirm()"
+      >{{target===6?'Confirmar entrega y cargo':'Pasar a '+states[target]}}</ion-button
+    >} @if(order.estadoPedido<=2){<ion-button
       expand="block"
       fill="outline"
-      color="danger"
-      [disabled]="!work.hotel.online()"
-      (click)="confirm('cancel')"
-      >Cancelar comanda</ion-button
-    >
-    } @if (['Confirmado','En preparación'].includes(order.status)) {
-    <details class="demo-controls">
-      <summary>Probar aviso de cocina</summary>
-      <p>Simula el avance para revisar la vista. No avisa a una cocina real.</p>
-      <ion-button
-        expand="block"
-        fill="outline"
-        [disabled]="!work.hotel.online()"
-        (click)="act(order.status === 'Confirmado' ? 'prepare' : 'ready')"
-        >{{ order.status === 'Confirmado' ? 'Simular preparación' : 'Simular platos listos' }}</ion-button
-      >
+      [disabled]="state.busy()||state.uncertain()"
+      (click)="confirm(true)"
+      >Cancelar pedido</ion-button
+    >}
+    <details>
+      <summary>Historial del pedido</summary>
+      <ul>
+        @for(entry of order.historial;track $index){
+        <li>{{entry.fechaUtc|date:'short':'-0600'}} · {{states[entry.estadoNuevo]}} {{entry.motivo}}</li>
+        }@empty{
+        <li>Sin cambios registrados.</li>
+        }
+      </ul>
     </details>
-    }
-    <ion-button expand="block" fill="clear" [routerLink]="['/app/waiter/tables',order.tableId]"
-      >Volver a la mesa</ion-button
-    >
-    } @else {
-    <h1>Comanda no encontrada</h1>
-    <p>Puede haber terminado la atención de esa mesa.</p>
-    <ion-button routerLink="/app/waiter-orders">Ver comandas del turno</ion-button> }
+    }@else{<app-view-state state="empty" (retry)="load()" title="No se pudo consultar el pedido" />}
   </main></ion-content
 >

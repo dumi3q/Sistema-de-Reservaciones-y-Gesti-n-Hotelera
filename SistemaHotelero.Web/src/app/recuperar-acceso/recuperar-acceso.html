@@ -1,0 +1,60 @@
+<main class="login-shell">
+  <section class="form-panel">
+    <a class="brand" routerLink="/visitar">HotelHub</a>
+    <div class="form-content">
+      <h1>Recuperar acceso</h1>
+      <p class="notice" role="status">{{ message() }}</p>
+      @if (!done()) {
+        <form (ngSubmit)="sent() ? reset() : request()" novalidate>
+          <label for="recovery-email">Correo de tu cuenta</label>
+          <div class="input-wrap">
+            <input
+              id="recovery-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              [(ngModel)]="email"
+              [readOnly]="sent()"
+            />
+          </div>
+          @if (sent()) {
+            <label for="recovery-code">Código recibido por correo</label>
+            <div class="input-wrap">
+              <input
+                id="recovery-code"
+                name="code"
+                autocomplete="one-time-code"
+                [(ngModel)]="code"
+              />
+            </div>
+            <label for="new-password">Nueva contraseña</label>
+            <div class="input-wrap">
+              <input
+                id="new-password"
+                name="password"
+                type="password"
+                autocomplete="new-password"
+                [(ngModel)]="password"
+              />
+            </div>
+            <label for="confirm-password">Repite la contraseña</label>
+            <div class="input-wrap">
+              <input
+                id="confirm-password"
+                name="confirm"
+                type="password"
+                autocomplete="new-password"
+                [(ngModel)]="confirm"
+              />
+            </div>
+            <p>Usa al menos 10 caracteres.</p>
+          }
+          <button class="primary" type="submit" [disabled]="busy()">
+            {{ busy() ? 'Procesando…' : sent() ? 'Actualizar contraseña' : 'Solicitar código' }}
+          </button>
+        </form>
+      }
+      <a routerLink="/login">Volver al acceso</a>
+    </div>
+  </section>
+</main>

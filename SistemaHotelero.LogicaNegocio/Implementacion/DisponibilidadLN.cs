@@ -103,11 +103,11 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             }
         }
 
-        public async Task<Respuesta<TCotizacion>> CotizarAsync(clsSolicitudReserva solicitud)
+        public async Task<Respuesta<TCotizacion>> CotizarAsync(clsSolicitudReserva solicitud, int? excluirReservacionId = null)
         {
             try
             {
-                return await CotizarInternoAsync(solicitud);
+                return await CotizarInternoAsync(solicitud, excluirReservacionId);
             }
             catch (Exception ex)
             {

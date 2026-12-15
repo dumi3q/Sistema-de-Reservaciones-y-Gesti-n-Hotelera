@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.RateLimiting;
+using SistemaHotelero.Dominio.Contratos;
+using SistemaHotelero.Dominio.InterfazLN;
+using SistemaHotelero.API.Extensiones;
+using Microsoft.AspNetCore.RateLimiting;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Globalization;
@@ -20,6 +23,7 @@ using SistemaHotelero.Dominio.Enumeraciones;
 
 namespace SistemaHotelero.API.Controllers;
 
+/// <summary>Expone acceso y sesión; delega la consulta y edición del perfil a la capa de negocio.</summary>
 [ApiController]
 [Route("api/[controller]")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -27,55 +31,59 @@ public class AuthController : ControllerBase
 {
     private const int DiasSesion = 7;
 
+    private readonly IVerificacionCorreoLN _verificacion;
+    private readonly ICorreoTransaccional _correo;
+    private readonly IPerfilLN _perfilLN;
     private readonly AuthServicio _authServicio;
     private readonly IConfiguration _configuracion;
     private readonly HotelContext _contexto;
 
+    /// <summary>Recibe los servicios de identidad, perfil y persistencia de la configuración de dependencias.</summary>
     public AuthController(
+        IPerfilLN perfilLN,
+        IVerificacionCorreoLN verificacion,
+        ICorreoTransaccional correo,
         AuthServicio authServicio,
         IConfiguration configuracion,
         HotelContext contexto)
     {
+        _perfilLN = perfilLN;
+        _verificacion = verificacion;
+        _correo = correo;
         _authServicio = authServicio;
         _configuracion = configuracion;
         _contexto = contexto;
     }
 
+    /// <summary>Obtiene el perfil propio sin aceptar identificadores enviados por el cliente.</summary>
     [Authorize]
     [HttpGet("perfil")]
     public async Task<IActionResult> Perfil(CancellationToken cancellationToken)
     {
         if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
             return Unauthorized();
-
-        var perfil = await _contexto.Usuarios.AsNoTracking()
-            .Where(usuario => usuario.Id == usuarioId && usuario.Activo)
-            .Select(usuario => new
-            {
-                usuario.NombreUsuario,
-                usuario.Email,
-                roles = usuario.Rols.Where(rol => rol.Activo).Select(rol => rol.Nombre)
-                    .OrderBy(nombre => nombre).ToList(),
-                permisos = usuario.Rols.Where(rol => rol.Activo).SelectMany(rol => rol.Permisos)
-                    .Select(permiso => permiso.Codigo).Distinct().OrderBy(codigo => codigo).ToList(),
-                clienteId = usuario.Persona.Cliente != null && usuario.Persona.Cliente.Activo
-                    ? (int?)usuario.Persona.Cliente.Id : null,
-                cuentaConsumoId = usuario.Persona.Cliente == null ? null : usuario.Persona.Cliente.Cuenta
-                    .Where(cuenta => cuenta.Tipo == (byte)TipoCuenta.Consumo
-                        && cuenta.Estado == (byte)EstadoCuenta.Abierta && cuenta.FechaCierreUtc == null)
-                    .OrderByDescending(cuenta => cuenta.Id)
-                    .Select(cuenta => (int?)cuenta.Id)
-                    .FirstOrDefault()
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        return perfil is null ? Unauthorized() : Ok(perfil);
+        var resultado = await _perfilLN.ObtenerAsync(usuarioId, cancellationToken);
+        return resultado.Success ? Ok(resultado.Data) : this.Responder(resultado);
     }
 
+    /// <summary>Actualiza los datos personales; roles y cuenta de acceso no forman parte del cuerpo.</summary>
+    [Authorize]
+    [HttpPut("perfil")]
+    public async Task<IActionResult> ActualizarPerfil(
+        ActualizarPerfilSolicitud solicitud, CancellationToken cancellationToken)
+    {
+        if (AccesoOperaciones.ObtenerUsuarioId(User) is not int usuarioId)
+            return Unauthorized();
+        return this.Responder(await _perfilLN.ActualizarAsync(usuarioId, solicitud, cancellationToken));
+    }
+
+    [EnableRateLimiting("Credenciales")]
     [HttpPost("registro")]
     public async Task<IActionResult> Registrar(
         [FromBody] RegistroHuespedSolicitud solicitud, CancellationToken cancellationToken)
     {
+        if (!_correo.Disponible)
+            return StatusCode(503, new { mensaje = "El registro requiere verificar el correo. El envío no está disponible; contactá al hotel." });
         var nombreUsuario = solicitud.NombreUsuario.Trim();
         var email = solicitud.Email.Trim();
         var ahora = DateTime.UtcNow;
@@ -95,6 +103,8 @@ public class AuthController : ControllerBase
         };
         usuario.PasswordHash = new PasswordHasher<Usuario>().HashPassword(usuario, solicitud.Contrasena);
         _contexto.Usuarios.Add(usuario);
+        // Se crea junto al usuario para que nunca exista una ventana de login sin verificación.
+        _contexto.Set<VerificacionCorreo>().Add(new VerificacionCorreo { Usuario = usuario, Email = email });
         _contexto.Clientes.Add(new Cliente { Persona = persona, Activo = true, FechaRegistroUtc = ahora });
 
         try
@@ -106,7 +116,9 @@ public class AuthController : ControllerBase
             return Conflict(new { mensaje = "El usuario o correo ya está en uso." });
         }
 
-        return StatusCode(201, new { usuario.Id, usuario.NombreUsuario });
+        var envio = await _verificacion.EnviarAsync(email, cancellationToken);
+        return StatusCode(201, new { usuario.Id, usuario.NombreUsuario, email,
+            verificacionRequerida = true, mensaje = envio.Data?.Mensaje ?? "La cuenta requiere verificar su correo." });
     }
 
     [EnableRateLimiting("Credenciales")]
@@ -125,6 +137,11 @@ public class AuthController : ControllerBase
 
             if (usuario is null)
                 return Unauthorized(new { mensaje = "Usuario o contraseña incorrectos" });
+
+            if (await _contexto.Set<VerificacionCorreo>().AnyAsync(v => v.UsuarioId == usuario.Id
+                && (!v.Verificada || v.Email != usuario.Email), cancellationToken))
+                return StatusCode(403, new { mensaje = "Verificá tu correo antes de iniciar sesión.",
+                    codigo = "CORREO_NO_VERIFICADO", email = usuario.Email });
 
             var ahora = DateTimeOffset.UtcNow;
             var expiraSesion = ahora.AddDays(DiasSesion).UtcDateTime;
@@ -176,6 +193,10 @@ public class AuthController : ControllerBase
             }
 
             if (!actual.Usuario.Activo || actual.Usuario.BloqueadoHastaUtc > ahora.UtcDateTime)
+                return CredencialInvalida();
+
+            if (await _contexto.Set<VerificacionCorreo>().AnyAsync(v => v.UsuarioId == actual.UsuarioId
+                && (!v.Verificada || v.Email != actual.Usuario.Email), cancellationToken))
                 return CredencialInvalida();
 
             var (valor, reemplazo) = CrearRefreshToken(

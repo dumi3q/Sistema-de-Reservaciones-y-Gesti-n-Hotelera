@@ -1,74 +1,58 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/cart" text="Volver" /></ion-buttons
-    ><ion-title>Seguir pedido</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/cart" text="Mis pedidos" /></ion-buttons
+    ><ion-title>Mi pedido</ion-title></ion-toolbar
   ></ion-header
->
-<ion-content
+><ion-content
   ><main class="page-pad">
-    @if (order(); as order) {
-    <p class="eyebrow">SERVICIO A LA HABITACIÓN</p>
-    <h1>{{ order.id }}</h1>
-    <p>Creado {{ order.created | date:'dd/MM/yyyy HH:mm' }}</p>
-    <ion-badge role="status" aria-live="polite" [color]="order.status === 'Cancelado' ? 'medium' : 'success'"
-      >{{ order.status }}</ion-badge
-    >
-    @if (order.status !== 'Cancelado') {
-    <ol class="timeline" aria-label="Etapas de tu pedido">
-      @for (stage of stages; track stage; let index = $index) {
-      <li [class.reached]="reached(index)" [attr.aria-current]="order.status === stage ? 'step' : null">
-        <span class="step-number" aria-hidden="true">{{ reached(index) ? '✓' : index + 1 }}</span>
-        <div>
-          <strong>{{ stage }}</strong
-          ><small
-            >{{ order.status === stage ? 'Estado actual' : reached(index) ? 'Etapa completada' : 'Pendiente' }}</small
-          >
-        </div>
-      </li>
+    @if(cart.message()){
+    <p class="feedback" role="status">{{cart.message()}}</p>
+    }@if(cart.error()||state.error()){
+    <p class="field-error" role="alert">{{cart.error()||state.error()}}</p>
+    } @if(cart.uncertain()){
+    <p role="alert">La respuesta de la última operación no llegó. Revisá el estado del pedido antes de otra acción.</p>
+    <ion-button fill="outline" routerLink="/app/cart">Revisar carrito e historial</ion-button>}
+    <ion-button fill="outline" [disabled]="cart.busy()||state.loading()" (click)="load()">Actualizar estado</ion-button>
+    @if(state.loading()){<app-view-state state="loading" />}@else if(state.detail();as order){
+    <h1>Pedido #{{order.id}}</h1>
+    <ion-badge>{{states[order.estadoPedido]}}</ion-badge>
+    <p>{{order.modalidad===1?'Servicio a habitación':'Restaurante'}} · {{order.ubicacionEntrega}}</p>
+    <p>{{order.fechaPedidoUtc|date:'short':'-0600'}}</p>
+    @if(order.instrucciones){
+    <h2>Indicaciones generales</h2>
+    <p>{{order.instrucciones}}</p>
+    } @for(line of order.detalles;track $index){
+    <article class="order-line">
+      <strong>{{line.cantidad}} × {{line.platillo}}</strong>
+      <p>{{line.total|currency:'USD'}}</p>
+      @if(line.instrucciones){
+      <p>Nota: {{line.instrucciones}}</p>
       }
-    </ol>
-    } @else {
-    <p class="feedback" role="status">Este pedido está cancelado. Puedes preparar otro desde el menú.</p>
+    </article>
     }
-    <ion-card
-      ><ion-card-content
-        ><h2>Detalle del pedido</h2>
-        @for (line of order.lines; track line.name) {
-        <div class="between order-line">
-          <span>{{ line.quantity }} × {{ line.name }}</span
-          ><strong>{{ line.quantity * line.price | currency:'USD' }}</strong>
-        </div>
-        }
-        <p>Entrega: {{ order.desired || 'Lo antes posible' }}</p>
-        <p>Habitación: {{ order.roomId }}</p>
-        @if (order.instructions) {
-        <p>Indicaciones: {{ order.instructions }}</p>
-        }
-        <div class="between"><span>Subtotal de prueba</span><strong>{{ order.total | currency:'USD' }}</strong></div>
-      </ion-card-content></ion-card
-    >
-    @if (['Recibido','Confirmado'].includes(order.status)) {
-    <ion-button expand="block" fill="outline" color="danger" [disabled]="!demo.online()" (click)="cancel()"
+    <p>Total con impuestos: <strong>{{order.total|currency:'USD'}}</strong></p>
+    <p>El cargo se registra en tu cuenta cuando recibís el pedido.</p>
+    @if(order.estadoPedido<=2){@if(order.modalidad===1){<ion-button
+      expand="block"
+      fill="outline"
+      [disabled]="cart.count()>0||cart.busy()||cart.uncertain()"
+      (click)="edit()"
+      >Editar pedido</ion-button
+    >@if(cart.count()){
+    <p>Terminá o descartá el carrito actual para editar este pedido.</p>
+    }}<ion-button expand="block" fill="outline" [disabled]="cart.busy()||cart.uncertain()" (click)="cancel()"
       >Cancelar pedido</ion-button
-    >
-    }
-    <ion-button expand="block" fill="clear" routerLink="/app/requests">Necesito ayuda con mi pedido</ion-button>
-    @if (!['Entregado','Cancelado'].includes(order.status)) {
-    <details class="demo-controls">
-      <summary>Probar la siguiente etapa</summary>
-      <p>Control de demostración para revisar todos los estados. No avisa a la cocina.</p>
-      <ion-button expand="block" fill="outline" [disabled]="!demo.online()" (click)="demo.previewOrder(order.id)"
-        >Simular avance del pedido</ion-button
-      >
+    >}
+    <details>
+      <summary>Historial del pedido</summary>
+      <ul>
+        @for(entry of order.historial;track $index){
+        <li>{{entry.fechaUtc|date:'short':'-0600'}} · {{states[entry.estadoNuevo]}} {{entry.motivo}}</li>
+        }@empty{
+        <li>Sin cambios de estado todavía.</li>
+        }
+      </ul>
     </details>
-    } } @else {
-    <app-view-state
-      state="empty"
-      title="No encontramos este pedido"
-      detail="Los pedidos de prueba se reinician al cerrar la aplicación."
-      action="Ver mis pedidos"
-      (retry)="goBack()"
-    />
-    }
+    }@else{<app-view-state state="error" title="No se pudo consultar el pedido" (retry)="load()" />}
   </main></ion-content
 >

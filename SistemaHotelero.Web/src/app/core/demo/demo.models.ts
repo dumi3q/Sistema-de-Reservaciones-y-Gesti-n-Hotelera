@@ -19,6 +19,7 @@ export interface Room {
   price: number;
   area: number;
   amenities: string[];
+  photosAreIllustrative?: boolean;
   photos: string[];
   maintenance: boolean;
   stays: { start: string; end: string }[];

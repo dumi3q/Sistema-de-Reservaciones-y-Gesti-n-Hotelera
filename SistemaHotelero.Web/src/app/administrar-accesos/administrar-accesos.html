@@ -1,244 +1,389 @@
-<section class="page" aria-labelledby="access-title" [attr.aria-busy]="loading()">
+<section
+  class="page"
+  aria-labelledby="access-title"
+  [attr.aria-busy]="state.loading() || state.busy()"
+>
   <header class="page-heading">
     <div>
       <p class="eyebrow">ADMINISTRACIÓN</p>
       <h1 id="access-title">Usuarios, roles y permisos</h1>
-      <p>Organiza las cuentas del personal y los permisos de cada rol.</p>
+      <p>Administrá cuentas del sistema y el acceso de cada equipo.</p>
     </div>
+    <button class="action secondary" (click)="load()" [disabled]="state.busy() || state.loading()">
+      Actualizar directorio
+    </button>
   </header>
   <app-admin-nav />
-  <p class="demo-note-inline">
-    Configuración de prueba. Los cambios se reinician al recargar y el acceso real se gestiona en la
-    API.
-  </p>
-
-  <div class="access-toolbar">
-    <div class="access-tabs" role="group" aria-label="Tipo de registro">
+  @if (!state.allowed()) {
+    <p role="alert">Esta sección requiere una cuenta administradora.</p>
+  } @else {
+    @if (state.error()) {
+      <p class="inventory-feedback error" role="alert">{{ state.error() }}</p>
+    }
+    @if (state.notice()) {
+      <p class="inventory-feedback" role="status">{{ state.notice() }}</p>
+    }
+    <div class="inventory-tabs" aria-label="Directorios">
       <button
-        class="action"
-        type="button"
-        [class.primary]="tab() === 'users'"
-        [class.secondary]="tab() !== 'users'"
-        [attr.aria-pressed]="tab() === 'users'"
-        (click)="switchTab('users')"
+        [class.active]="tab() === 'Usuarios'"
+        [attr.aria-pressed]="tab() === 'Usuarios'"
+        (click)="switchTab('Usuarios')"
+        [disabled]="state.busy()"
       >
-        Usuarios
-      </button>
-      <button
-        class="action"
-        type="button"
-        [class.primary]="tab() === 'roles'"
-        [class.secondary]="tab() !== 'roles'"
-        [attr.aria-pressed]="tab() === 'roles'"
-        (click)="switchTab('roles')"
+        Usuarios</button
+      ><button
+        [class.active]="tab() === 'Roles'"
+        [attr.aria-pressed]="tab() === 'Roles'"
+        (click)="switchTab('Roles')"
+        [disabled]="state.busy()"
       >
         Roles y permisos
       </button>
     </div>
-    <button class="action primary" type="button" [disabled]="loading()" (click)="newRecord()">
-      {{ tab() === 'users' ? 'Nuevo usuario' : 'Nuevo rol' }}
-    </button>
-  </div>
-
-  <div class="work-grid" [class.editing]="editing()">
-    <section class="reception-panel work-pane directory" aria-label="Registros de acceso">
-      <div class="work-heading admin-filters">
-        <label class="field"
-          >{{ tab() === 'users' ? 'Buscar usuario' : 'Buscar rol' }}
-          <input
-            #search
-            type="search"
-            [value]="query()"
-            [placeholder]="tab() === 'users' ? 'Usuario, correo o rol' : 'Nombre del rol'"
-            (input)="query.set(search.value)"
-          />
-        </label>
-        @if (tab() === 'users') {
-          <label class="check active-filter"
-            ><input
-              #activeFilter
-              type="checkbox"
-              [checked]="activeOnly()"
-              (change)="activeOnly.set(activeFilter.checked)"
-            />
-            Solo activos</label
+    <div class="work-grid inventory-grid">
+      <section class="reception-panel work-pane" aria-label="Directorio administrativo">
+        <div class="work-heading admin-filters">
+          <button
+            class="action primary"
+            (click)="tab() === 'Usuarios' ? editUser() : editRole()"
+            [disabled]="!state.ready() || state.busy() || state.uncertain()"
           >
-        }
-      </div>
-      <div class="work-scroll" tabindex="0" role="region" aria-label="Resultados">
-        @if (loading()) {
-          <div class="loading-rows" role="status" aria-label="Cargando configuración">
-            @for (row of [1, 2, 3, 4]; track row) {
-              <app-skeleton [height]="46" />
-            }
-          </div>
-        } @else if (tab() === 'users') {
-          @for (user of filteredUsers(); track user.id) {
-            <button
-              class="work-choice"
-              type="button"
-              [attr.aria-pressed]="editing() && userId() === user.id"
-              (click)="editUser(user)"
-            >
-              <span
-                ><strong>{{ user.username }}</strong
-                ><small>{{ roleNames(user) }}</small></span
-              >
-              <span class="badge" [attr.data-status]="user.active ? 'Alojado' : 'Cancelada'">{{
-                user.active ? 'Activo' : 'Inactivo'
-              }}</span>
-            </button>
-          } @empty {
-            <p class="empty">No encontramos usuarios con esos filtros.</p>
-          }
-        } @else {
-          @for (role of filteredRoles(); track role.id) {
-            <button
-              class="work-choice"
-              type="button"
-              [attr.aria-pressed]="editing() && roleId() === role.id"
-              (click)="editRole(role)"
-            >
-              <span
-                ><strong>{{ role.id === demo.guestRoleId ? 'Huésped' : role.name }}</strong
-                ><small>{{ role.permissions.length }} permisos</small></span
-              >
-            </button>
-          } @empty {
-            <p class="empty">No encontramos roles con esa búsqueda.</p>
-          }
-        }
-      </div>
-    </section>
-
-    <section class="reception-panel work-pane editor" aria-label="Detalle de acceso">
-      @if (loading()) {
-        <div class="loading-rows">
-          <app-skeleton [height]="52" /><app-skeleton [height]="95" /><app-skeleton [height]="95" />
-        </div>
-      } @else if (!editing()) {
-        <p class="empty">
-          {{
-            tab() === 'users'
-              ? 'Selecciona un usuario para editarlo.'
-              : 'Selecciona un rol para ver sus permisos.'
-          }}
-        </p>
-      } @else if (tab() === 'users') {
-        <div class="work-heading">
-          <h2>{{ userId() === null ? 'Nuevo usuario' : 'Editar usuario' }}</h2>
-        </div>
-        <form class="admin-form" [formGroup]="userForm" (ngSubmit)="saveUser()">
-          <div class="work-scroll form-fields">
+            {{ tab() === 'Usuarios' ? 'Nuevo usuario' : 'Nuevo rol' }}
+          </button>
+          <form (submit)="$event.preventDefault(); page.set(1); load()">
             <label class="field"
-              >Nombre de usuario<input type="text" maxlength="50" formControlName="username"
-            /></label>
-            <label class="field"
-              >Correo<input type="email" maxlength="150" formControlName="email"
-            /></label>
-            <label class="check"
-              ><input type="checkbox" formControlName="active" /> Cuenta activa</label
-            >
-            <fieldset>
-              <legend>Roles del personal</legend>
-              @for (role of staffRoles(); track role.id) {
-                <label class="check option">
-                  <input
-                    #assigned
-                    type="checkbox"
-                    [checked]="userForm.controls.roleIds.value.includes(role.id)"
-                    (change)="toggle(userForm.controls.roleIds, role.id, assigned.checked)"
-                  />
-                  {{ role.name }}
-                </label>
-              }
-            </fieldset>
-          </div>
-          <div class="work-footer">
-            <button class="action primary" type="submit">Guardar usuario</button>
-            <button class="action secondary" type="button" (click)="closeEditor()">
-              Volver al listado
-            </button>
-            <ng-container [ngTemplateOutlet]="feedback" />
-          </div>
-        </form>
-      } @else {
-        <div class="work-heading detail-head">
-          <h2>{{ roleId() === null ? 'Nuevo rol' : 'Permisos del rol' }}</h2>
-          <span class="badge">{{ roleForm.controls.permissions.value.length }} asignados</span>
-        </div>
-        <form class="admin-form" [formGroup]="roleForm" (ngSubmit)="saveRole()">
-          <div class="work-scroll form-fields">
-            <label class="field"
-              >Nombre del rol<input
-                type="text"
-                maxlength="50"
-                formControlName="name"
-                [readOnly]="locked()"
-            /></label>
-            <label class="field"
-              >Descripción<textarea
-                rows="2"
-                maxlength="200"
-                formControlName="description"
-                [readOnly]="locked()"
-              ></textarea>
-            </label>
-            @if (locked()) {
-              <p class="role-note">Administrador tiene todos los permisos de la demo.</p>
-            }
-            <label class="field"
-              >Buscar permisos
-              <input
-                #permissionSearch
+              >Buscar<input
+                #search
                 type="search"
-                [value]="permissionQuery()"
-                placeholder="Código o acción"
-                (input)="permissionQuery.set(permissionSearch.value)"
-              />
-            </label>
-            @for (group of visiblePermissions(); track group[0]) {
-              <fieldset>
-                <legend>{{ group[0] }}</legend>
-                @for (permission of group[1]; track permission.code) {
-                  <label class="check option">
-                    <input
-                      #allowed
-                      type="checkbox"
-                      [disabled]="locked()"
-                      [checked]="roleForm.controls.permissions.value.includes(permission.code)"
-                      (change)="
-                        toggle(roleForm.controls.permissions, permission.code, allowed.checked)
-                      "
-                    />
-                    <span
-                      >{{ permission.description }}<small>{{ permission.code }}</small></span
-                    >
-                  </label>
-                }
-              </fieldset>
-            } @empty {
-              <p class="role-note">No encontramos permisos con esa búsqueda.</p>
-            }
-          </div>
-          <div class="work-footer">
-            @if (!locked()) {
-              <button class="action primary" type="submit">Guardar rol</button>
-            }
-            <button class="action secondary" type="button" (click)="closeEditor()">
-              Volver al listado
+                maxlength="100"
+                [value]="query()"
+                (input)="query.set(search.value)"
+                placeholder="Nombre, usuario o correo" /></label
+            ><button
+              class="action secondary"
+              type="submit"
+              [disabled]="state.busy() || state.loading()"
+            >
+              Buscar
             </button>
-            <ng-container [ngTemplateOutlet]="feedback" />
+          </form>
+          @if (tab() === 'Usuarios') {
+            <label class="check"
+              ><input
+                #active
+                type="checkbox"
+                [checked]="activeOnly()"
+                (change)="activeOnly.set(active.checked); page.set(1); load()"
+                [disabled]="state.busy()"
+              />Solo cuentas activas</label
+            >
+          }
+        </div>
+        <div class="work-scroll" role="region" aria-label="Resultados del directorio" tabindex="0">
+          @if (state.loading()) {
+            <app-skeleton [height]="240" />
+          } @else if (tab() === 'Usuarios') {
+            @for (user of users(); track user.id) {
+              <article>
+                <button
+                  class="work-choice"
+                  (click)="editUser(user)"
+                  [disabled]="state.busy()"
+                  [attr.aria-pressed]="userId() === user.id"
+                >
+                  <span
+                    ><strong>{{ user.nombreUsuario }}</strong
+                    ><small>{{ user.nombreCompleto || user.email }}</small
+                    ><small>{{ roleNames(user) }}</small></span
+                  ><span class="badge">{{ user.activo ? 'Activo' : 'Inactivo' }}</span>
+                </button>
+                <div class="inventory-actions">
+                  <button
+                    class="action secondary"
+                    (click)="toggleUser(user)"
+                    [disabled]="user.id === state.identity() || state.busy() || state.uncertain()"
+                  >
+                    {{ user.activo ? 'Desactivar ' : 'Activar ' }}{{ user.nombreUsuario }}
+                  </button>
+                </div>
+              </article>
+            } @empty {
+              @if (!state.error()) {
+                <p class="empty">No hay cuentas con estos filtros.</p>
+              }
+            }
+          } @else {
+            @for (role of visibleRoles(); track role.id) {
+              <button
+                class="work-choice"
+                (click)="editRole(role)"
+                [disabled]="state.busy()"
+                [attr.aria-pressed]="roleId() === role.id"
+              >
+                <span
+                  ><strong>{{ role.nombre }}</strong
+                  ><small>{{ role.descripcion }}</small></span
+                ><span class="badge">{{ role.activo ? 'Activo' : 'Inactivo' }}</span>
+              </button>
+            } @empty {
+              @if (!state.error()) {
+                <p class="empty">No hay roles con ese nombre.</p>
+              }
+            }
+          }
+        </div>
+        @if (tab() === 'Usuarios') {
+          <nav class="work-footer" aria-label="Páginas de usuarios">
+            <button
+              class="action secondary"
+              (click)="page.set(page() - 1); load()"
+              [disabled]="page() <= 1 || state.loading() || state.busy()"
+            >
+              Anterior</button
+            ><span>{{ page() }} / {{ pages() }} · {{ total() }} cuentas</span
+            ><button
+              class="action secondary"
+              (click)="page.set(page() + 1); load()"
+              [disabled]="page() >= pages() || state.loading() || state.busy()"
+            >
+              Siguiente
+            </button>
+          </nav>
+        }
+      </section>
+      <section class="reception-panel work-pane" aria-label="Editor administrativo">
+        <div class="work-heading">
+          <h2>
+            {{
+              tab() === 'Usuarios'
+                ? userId()
+                  ? 'Editar usuario'
+                  : 'Crear usuario'
+                : roleId()
+                  ? 'Editar rol'
+                  : 'Crear rol'
+            }}
+          </h2>
+        </div>
+        @if (state.loading()) {
+          <app-skeleton [height]="320" />
+        } @else if (editing()) {
+          <div
+            class="work-scroll inventory-editor"
+            tabindex="0"
+            role="region"
+            aria-label="Formulario administrativo"
+          >
+            @if (tab() === 'Usuarios') {
+              <form [formGroup]="form" (ngSubmit)="saveUser()">
+                <fieldset [disabled]="!state.ready() || state.busy() || state.uncertain()">
+                  @if (!userId()) {
+                    <label class="field"
+                      >Persona<select
+                        #mode
+                        [value]="personMode()"
+                        (change)="personMode.set(mode.value)"
+                      >
+                        <option value="new">Crear persona nueva</option>
+                        <option value="existing">Vincular persona existente</option>
+                      </select></label
+                    >
+                    @if (personMode() === 'new') {
+                      <div class="number-fields">
+                        <label class="field"
+                          >Nombres<input
+                            formControlName="nombres"
+                            maxlength="100"
+                            aria-required="true"
+                            autocomplete="off" /></label
+                        ><label class="field"
+                          >Apellidos<input
+                            formControlName="apellidos"
+                            maxlength="100"
+                            aria-required="true"
+                            autocomplete="off"
+                        /></label>
+                      </div>
+                      <label class="field"
+                        >Teléfono de contacto<input
+                          formControlName="telefono"
+                          type="tel"
+                          maxlength="30"
+                      /></label>
+                    } @else {
+                      <label class="field"
+                        >Buscar persona sin cuenta<input
+                          #personSearch
+                          [value]="personQuery()"
+                          maxlength="100"
+                          (input)="personQuery.set(personSearch.value)" /></label
+                      ><button
+                        class="action secondary"
+                        type="button"
+                        (click)="personPage.set(1); form.controls.personaId.setValue(0); load()"
+                      >
+                        Buscar personas
+                      </button>
+                      <label class="field"
+                        >Persona existente<select formControlName="personaId">
+                          <option [ngValue]="0">Elegí una persona</option>
+                          @for (person of people(); track person.id) {
+                            <option [ngValue]="person.id">
+                              {{ person.nombres }} {{ person.apellidos }}
+                            </option>
+                          }
+                        </select></label
+                      >
+                      <div class="inventory-actions">
+                        <button
+                          class="action secondary"
+                          type="button"
+                          [disabled]="personPage() <= 1"
+                          (click)="
+                            personPage.set(personPage() - 1);
+                            form.controls.personaId.setValue(0);
+                            load()
+                          "
+                        >
+                          Personas anteriores</button
+                        ><span>{{ personTotal() }} personas sin cuenta</span
+                        ><button
+                          class="action secondary"
+                          type="button"
+                          [disabled]="personPage() * 20 >= personTotal()"
+                          (click)="
+                            personPage.set(personPage() + 1);
+                            form.controls.personaId.setValue(0);
+                            load()
+                          "
+                        >
+                          Más personas
+                        </button>
+                      </div>
+                    }
+                  }
+                  <label class="field"
+                    >Nombre de usuario<input
+                      formControlName="nombreUsuario"
+                      maxlength="50"
+                      required
+                      autocomplete="off" /></label
+                  ><label class="field"
+                    >Correo de acceso<input
+                      type="email"
+                      formControlName="email"
+                      maxlength="150"
+                      required
+                      autocomplete="off"
+                  /></label>
+                  @if (!userId()) {
+                    <label class="field"
+                      >Contraseña inicial<input
+                        type="password"
+                        formControlName="contrasena"
+                        minlength="12"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        aria-required="true"
+                    /></label>
+                    <p>De 12 a 128 caracteres. No se mostrará después de guardar.</p>
+                  }
+                  @if (userId() === state.identity()) {
+                    <p>
+                      Al guardar tu propia cuenta se cerrará tu sesión para volver a cargar los
+                      permisos.
+                    </p>
+                  }
+                  <h3>Roles asignados</h3>
+                  <p>Elegí al menos un rol. Un rol desactivado no concede permisos.</p>
+                  @for (role of roles(); track role.id) {
+                    <label class="check"
+                      ><input
+                        #roleCheck
+                        type="checkbox"
+                        [checked]="userRoles().includes(role.id)"
+                        [disabled]="!role.activo && !userRoles().includes(role.id)"
+                        (change)="toggle('role', role.id, roleCheck.checked)"
+                      />{{ role.nombre }}{{ role.activo ? '' : ' (inactivo)' }}</label
+                    >
+                  }
+                  <button class="action primary" type="submit">
+                    {{
+                      state.busy() ? 'Guardando…' : userId() ? 'Guardar usuario' : 'Crear cuenta'
+                    }}
+                  </button>
+                </fieldset>
+              </form>
+            } @else {
+              @if (locked()) {
+                <p class="inventory-feedback">
+                  Administrador es un rol protegido. Su nombre, estado y acceso completo se
+                  conservan.
+                </p>
+              }
+              <form [formGroup]="role" (ngSubmit)="saveRole()">
+                <fieldset
+                  [disabled]="locked() || !state.ready() || state.busy() || state.uncertain()"
+                >
+                  <label class="field"
+                    >Nombre del rol<input formControlName="nombre" maxlength="50" required /></label
+                  ><label class="field"
+                    >Descripción del rol<textarea
+                      formControlName="descripcion"
+                      maxlength="200"
+                      rows="2"
+                    ></textarea></label
+                  ><label class="check"
+                    ><input type="checkbox" formControlName="activo" />Rol activo</label
+                  ><button class="action primary" type="submit">Guardar datos del rol</button>
+                </fieldset>
+              </form>
+              @if (roleId()) {
+                <h3>Permisos del rol</h3>
+                <p>
+                  Guardarlos es una acción separada. Afecta a todas las cuentas que tengan este rol.
+                </p>
+                <label class="field"
+                  >Filtrar permisos<input
+                    #permissionSearch
+                    type="search"
+                    [value]="permissionQuery()"
+                    (input)="permissionQuery.set(permissionSearch.value)"
+                    placeholder="Reservas, pedidos, solicitudes…"
+                /></label>
+                <fieldset
+                  [disabled]="locked() || !state.ready() || state.busy() || state.uncertain()"
+                >
+                  @for (permission of visiblePermissions(); track permission.id) {
+                    <label class="check"
+                      ><input
+                        #permissionCheck
+                        type="checkbox"
+                        [checked]="assigned().includes(permission.id)"
+                        (change)="toggle('permission', permission.id, permissionCheck.checked)"
+                      /><span
+                        ><strong>{{ permission.codigo }}</strong
+                        ><small>{{ permission.descripcion }}</small></span
+                      ></label
+                    >
+                  } @empty {
+                    <p>No hay permisos con este filtro.</p>
+                  }
+                  <button class="action primary" type="button" (click)="savePermissions()">
+                    Guardar permisos del rol
+                  </button>
+                </fieldset>
+              } @else {
+                <p>
+                  Guardá primero el rol. Después podrás asignar los permisos existentes del sistema.
+                </p>
+              }
+            }
           </div>
-        </form>
-      }
-    </section>
-  </div>
-</section>
-
-<ng-template #feedback>
-  <p class="form-message" role="status">{{ notice() }}</p>
-  @if (error()) {
-    <p class="form-error" role="alert">{{ error() }}</p>
+        } @else {
+          <p class="empty">Seleccioná una cuenta o un rol, o creá uno nuevo.</p>
+        }
+      </section>
+    </div>
   }
-</ng-template>
+</section>

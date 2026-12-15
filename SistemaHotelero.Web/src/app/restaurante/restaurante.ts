@@ -1,17 +1,14 @@
-import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import { RestaurantTable, TableArea, TableStatus } from '../core/demo/demo.models';
+import { SalonApiService } from '../core/restaurante/salon-api.service';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { tableAreas, type SalonTable } from '../../../../ContratosFrontend/salon.models';
 import { Skeleton } from '../shared/skeleton/skeleton';
-
-/**
- * Muestra las mesas y sus estados en un plano. Lee los datos de HotelDemoService y enlaza con
- * pedidos, reservas de mesa y Caja.
- */
+/** Plano esquemático del inventario real; los colores proceden de reservas, pedidos y saldos del backend. */
 @Component({
   selector: 'app-restaurante',
-  standalone: true,
-  imports: [RouterLink, Skeleton],
+  imports: [RouterLink, Skeleton, CurrencyPipe, DatePipe],
   templateUrl: './restaurante.html',
   styleUrls: [
     '../shared/explorer.css',
@@ -20,116 +17,117 @@ import { Skeleton } from '../shared/skeleton/skeleton';
     './restaurant-dialog.css',
   ],
 })
-export class Restaurante implements OnInit {
+export class Restaurante {
   readonly detailDialog = viewChild<ElementRef<HTMLDialogElement>>('detailDialog');
-  private readonly demo = inject(HotelDemoService);
-  readonly areas = ['Todas las áreas', 'Restaurante', 'Piscina', 'Bar'] as const;
-  readonly states: TableStatus[] = [
+  private readonly api = inject(SalonApiService);
+  readonly areas = ['Todas las áreas', 'Restaurante', 'Piscina', 'Bar'];
+  readonly mapAreas = ['Restaurante', 'Piscina', 'Bar'];
+  readonly states = [
     'Libre',
+    'Reservada',
     'Por tomar orden',
     'En preparación',
+    'Listo para servir',
     'Atendida',
     'Por cobrar',
   ];
-  readonly area = signal<string>('Todas las áreas');
-  readonly statusFilter = signal<string>('Todos');
-  readonly tables = this.demo.restaurantTables;
-  readonly selectedId = signal<string | null>(null);
-  readonly loading = signal(true);
+  readonly area = signal('Todas las áreas');
+  readonly statusFilter = signal('Todos');
+  readonly tables = signal<SalonTable[]>([]);
+  readonly selectedId = signal<number | null>(null);
+  readonly loading = signal(false);
   readonly error = signal('');
-
-  /** Mesa cuyo detalle se muestra actualmente. */
-  readonly selected = computed(
-    () => this.tables().find((table) => table.id === this.selectedId()) ?? null,
-  );
-
-  /** Mesas que coinciden con los filtros de área y estado. */
+  readonly updated = signal('');
+  readonly selected = computed(() => this.tables().find((t) => t.id === this.selectedId()) ?? null);
   readonly filteredTables = computed(() =>
     this.tables().filter(
-      (table) =>
-        (this.area() === 'Todas las áreas' || table.area === this.area()) &&
-        (this.statusFilter() === 'Todos' || table.status === this.statusFilter()),
+      (t) =>
+        (this.area() === 'Todas las áreas' || tableAreas[t.ubicacion] === this.area()) &&
+        (this.statusFilter() === 'Todos' || t.estado === this.statusFilter()),
     ),
   );
-  readonly mapAreas: readonly TableArea[] = ['Restaurante', 'Piscina', 'Bar'];
-
-  /** Identificadores que permiten distinguir las mesas visibles en el plano. */
-  readonly matchingIds = computed(() => new Set(this.filteredTables().map((table) => table.id)));
-
-  /** Cantidad de mesas que están en uso. */
-  readonly occupied = computed(
-    () => this.tables().filter((table) => table.status !== 'Libre').length,
+  readonly matchingIds = computed(() => new Set(this.filteredTables().map((t) => t.id)));
+  readonly people = computed(() =>
+    this.tables()
+      .filter((t) => t.estado !== 'Reservada')
+      .reduce((s, t) => s + t.personas, 0),
   );
-
-  /** Cantidad total de comensales registrados en las mesas. */
-  readonly people = computed(() => this.tables().reduce((total, table) => total + table.people, 0));
-
-  /** Cantidad de mesas que necesitan tomar una orden o cobrar. */
   readonly needsAttention = computed(
-    () => this.count('Por tomar orden') + this.count('Por cobrar'),
+    () =>
+      this.count('Por tomar orden') + this.count('Listo para servir') + this.count('Por cobrar'),
   );
-
-  /** Carga el mapa de mesas y muestra un mensaje si falla la consulta. */
-  async ngOnInit() {
+  readonly areaNames = tableAreas;
+  /** Lee un nuevo corte del salón; una caída no conserva mesas aparentemente libres. */
+  ngOnInit(): void {
+    void this.load();
+  }
+  async load(): Promise<void> {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.selectedId.set(null);
+    this.detailDialog()?.nativeElement.close?.();
     try {
-      await this.demo.loadTables();
-    } catch {
-      this.error.set('No se pudo cargar el mapa de mesas.');
+      const map = await this.api.map();
+      this.tables.set(map.mesas);
+      this.updated.set(map.consultadoUtc);
+    } catch (error) {
+      this.tables.set([]);
+      this.updated.set('');
+      this.error.set(apiFailure(error).message);
     } finally {
       this.loading.set(false);
     }
   }
-
-  /** Cuenta las mesas que tienen el estado indicado. */
-  count(status: TableStatus): number {
-    return this.tables().filter((table) => table.status === status).length;
+  /** Cuenta estados reales para los avisos accesibles de atención. */
+  count(status: string): number {
+    return this.tables().filter((t) => t.estado === status).length;
   }
-
-  /** Obtiene las mesas de un área para mantener sus posiciones en el plano. */
-  tablesForArea(area: string): RestaurantTable[] {
-    return this.tables().filter((table) => table.area === area);
+  /** Mantiene posiciones agrupadas por ubicación aunque un filtro atenúe otras mesas. */
+  tablesForArea(area: string): SalonTable[] {
+    return this.tables().filter((t) => tableAreas[t.ubicacion] === area);
   }
-
-  /** Asigna a cada estado la clase visual que usa el mapa. */
-  tone(status: TableStatus): string {
-    return {
-      Libre: 'free',
-      'Por tomar orden': 'waiting',
-      'En preparación': 'preparing',
-      Atendida: 'served',
-      'Por cobrar': 'payment',
-    }[status];
+  /** Reutiliza las clases de la identidad visual sin guardar colores en la base de datos. */
+  tone(status: string): string {
+    return (
+      (
+        {
+          Libre: 'free',
+          Reservada: 'reserved',
+          'Por tomar orden': 'waiting',
+          'En preparación': 'preparing',
+          'Listo para servir': 'ready',
+          Atendida: 'served',
+          'Por cobrar': 'payment',
+        } as Record<string, string>
+      )[status] ?? 'free'
+    );
   }
-
-  /** Aplica el filtro de área y revisa la selección actual. */
-  chooseArea(area: string) {
+  /** Cambia el área sin dejar abierto el detalle de una mesa oculta. */
+  chooseArea(area: string): void {
     this.area.set(area);
     this.clearSelectionIfHidden();
   }
-
-  /** Activa o desactiva el filtro de una tarjeta de estado para todas las áreas. */
-  showStatus(status: TableStatus) {
-    const next = this.statusFilter() === status ? 'Todos' : status;
+  /** Los avisos filtran todas las áreas y se desactivan al pulsar de nuevo. */
+  showStatus(status: string): void {
     this.area.set('Todas las áreas');
-    this.filterStatus(next);
+    this.filterStatus(this.statusFilter() === status ? 'Todos' : status);
   }
-
-  /** Cambia el filtro de estado y limpia la selección si quedó fuera del resultado. */
-  filterStatus(status: string) {
+  /** Actualiza el filtro visual sin modificar el estado de ninguna mesa. */
+  filterStatus(status: string): void {
     this.statusFilter.set(status);
     this.clearSelectionIfHidden();
   }
-
-  /** Selecciona una mesa y abre su detalle. */
-  chooseTable(table: RestaurantTable) {
+  /** Abre un diálogo nativo con foco y cierre por Escape. */
+  chooseTable(table: SalonTable): void {
     this.selectedId.set(table.id);
     this.detailDialog()?.nativeElement.showModal?.();
   }
-
-  /** Quita la selección cuando un filtro oculta la mesa activa. */
-  private clearSelectionIfHidden() {
-    if (!this.filteredTables().some((table) => table.id === this.selectedId())) {
+  /** Cierra el diálogo cuando la mesa deja de pertenecer al resultado. */
+  private clearSelectionIfHidden(): void {
+    if (!this.matchingIds().has(this.selectedId() ?? -1)) {
       this.selectedId.set(null);
+      this.detailDialog()?.nativeElement.close?.();
     }
   }
 }

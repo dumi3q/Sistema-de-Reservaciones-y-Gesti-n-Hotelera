@@ -9,7 +9,7 @@ public interface IDisponibilidadLN
     Task<Respuesta<IEnumerable<TDisponibilidadHabitacion>>> BuscarAsync(clsFiltroDisponibilidad filtro);
 
     // Calcula precios en el servidor sin guardar nada
-    Task<Respuesta<TCotizacion>> CotizarAsync(clsSolicitudReserva solicitud);
+    Task<Respuesta<TCotizacion>> CotizarAsync(clsSolicitudReserva solicitud, int? excluirReservacionId = null);
 }
 
 public interface IReservacionLN

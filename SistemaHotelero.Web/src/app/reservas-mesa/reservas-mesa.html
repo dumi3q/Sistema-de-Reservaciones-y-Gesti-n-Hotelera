@@ -1,165 +1,301 @@
-<section class="page" [attr.aria-busy]="loading()" aria-labelledby="table-bookings-title">
+<section class="page" aria-labelledby="table-bookings-title" [attr.aria-busy]="loading()">
   <header class="page-heading">
     <div>
-      <h1 id="table-bookings-title">
-        {{ staff ? 'Reservaciones de mesas' : 'Reservar una mesa' }}
-      </h1>
+      <h1 id="table-bookings-title">{{ staff ? 'Agenda de mesas' : 'Reservar una mesa' }}</h1>
       <p>
+        Horarios de Costa Rica.
         {{
           staff
-            ? 'Consulta las reservaciones y registra la llegada de los comensales.'
-            : 'Elige el horario y una mesa con espacio para tu grupo.'
+            ? 'Registrá llegadas y finalizá visitas desde la agenda.'
+            : 'Consultá disponibilidad y confirmá la mesa para tu grupo.'
         }}
       </p>
     </div>
     <a
       class="action secondary"
       [routerLink]="staff ? '/explorar/restaurante' : '/visitar/restaurante'"
-      >{{ staff ? 'Volver al mapa' : 'Ver carta del restaurante' }}</a
+      >{{ staff ? 'Ver mapa del salón' : 'Ver carta' }}</a
     >
   </header>
-  <p class="demo-note-inline">
-    Reservaciones de prueba. Cada turno dura 90 minutos y los cambios se reinician al recargar.
-  </p>
-  <p class="notice" role="status">{{ message() }}</p>
-  @if (error()) {
+  @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+  }
+  @if (error() && !pending()) {
     <p class="form-error" role="alert">{{ error() }}</p>
   }
-
+  @if (uncertain()) {
+    <section class="reception-panel" role="alert">
+      <p>
+        La respuesta no llegó. Actualizá el historial y revisá si la operación ya se registró antes
+        de intentar otra vez.
+      </p>
+      <button class="action secondary" [disabled]="loading()" (click)="load()">
+        Revisar reservas</button
+      ><button
+        class="action secondary"
+        [disabled]="loading()"
+        (click)="uncertain.set(false); pending.set(null); resetSearch()"
+      >
+        Ya revisé, continuar
+      </button>
+    </section>
+  }
   @if (!staff) {
-    <form
-      class="reception-panel table-filters"
-      (submit)="$event.preventDefault(); searched.set(true)"
-    >
+    <form class="reception-panel table-filters" (ngSubmit)="search()">
       <label class="field"
-        >Fecha
-        <input
-          #day
+        >Fecha<input
+          name="date"
           type="date"
           required
-          [min]="demo.referenceDate"
-          [value]="date()"
-          (input)="date.set(day.value); resetSearch()"
-        />
-      </label>
+          [min]="today"
+          [ngModel]="date()"
+          (ngModelChange)="date.set($event); resetSearch()"
+          [disabled]="busy() || searching()"
+      /></label>
       <label class="field"
-        >Hora
-        <select #slot [value]="time()" (change)="time.set(slot.value); resetSearch()">
-          @for (item of demo.times; track item) {
-            <option [value]="item">{{ item }}</option>
-          }
-        </select>
-      </label>
-      <label class="field"
-        >Personas
-        <input
-          #count
-          type="number"
+        >Hora de Costa Rica<input
+          name="time"
+          type="time"
           required
+          [ngModel]="time()"
+          (ngModelChange)="time.set($event); resetSearch()"
+          [disabled]="busy() || searching()"
+      /></label>
+      <label class="field"
+        >Duración<select
+          name="duration"
+          [ngModel]="duration()"
+          (ngModelChange)="duration.set(+$event); resetSearch()"
+          [disabled]="busy() || searching()"
+        >
+          <option [ngValue]="60">60 minutos</option>
+          <option [ngValue]="90">90 minutos</option>
+          <option [ngValue]="120">120 minutos</option>
+        </select></label
+      >
+      <label class="field"
+        >Personas<input
+          name="people"
+          type="number"
           min="1"
-          max="6"
-          [value]="people()"
-          (input)="people.set(count.valueAsNumber); resetSearch()"
-        />
-      </label>
-      <button class="action primary" type="submit" [disabled]="loading()">Buscar mesas</button>
+          max="255"
+          required
+          [ngModel]="people()"
+          (ngModelChange)="people.set(+$event); resetSearch()"
+          [disabled]="busy() || searching()"
+      /></label>
+      <button
+        class="action primary"
+        type="submit"
+        [disabled]="busy() || searching() || uncertain()"
+      >
+        {{ searching() ? 'Consultando…' : 'Buscar mesas' }}
+      </button>
     </form>
+    @if (searching()) {
+      <app-skeleton [height]="90" />
+    }
     @if (searched()) {
-      <div class="reception-panel table-results">
+      <section class="reception-panel table-results">
         <p role="status">
-          {{
-            available().length
-              ? available().length + ' mesas disponibles para este turno.'
-              : 'No hay mesas para ese turno y cantidad de personas. Prueba otra hora.'
-          }}
+          {{ available().length }} mesas disponibles para este horario y cantidad de personas.
         </p>
-        @if (available().length) {
-          <div class="table-options" role="group" aria-label="Mesas disponibles">
-            @for (table of available(); track table.id) {
-              <button
-                class="action secondary"
-                type="button"
-                [class.selected]="selected() === table.id"
-                [attr.aria-pressed]="selected() === table.id"
-                (click)="selected.set(table.id)"
-              >
-                {{ table.id }} · {{ table.area }} · {{ table.seats }} plazas
-              </button>
-            }
-          </div>
-          <button class="action primary" type="button" [disabled]="!selected()" (click)="reserve()">
-            Confirmar mesa de prueba
-          </button>
+        <div class="table-options">
+          @for (table of available(); track table.id) {
+            <button
+              type="button"
+              class="action secondary"
+              [class.selected]="selected() === table.id"
+              [attr.aria-pressed]="selected() === table.id"
+              [disabled]="busy()"
+              (click)="selected.set(table.id)"
+            >
+              Mesa {{ table.numero }} · {{ areas[table.ubicacion] }} · {{ table.capacidad }} plazas
+            </button>
+          }
+        </div>
+        @if (selected()) {
+          <p>
+            Confirmá la fecha, la hora y las personas indicadas arriba. La mesa quedará reservada al
+            confirmar.
+          </p>
+          <label class="field"
+            >Observaciones<textarea
+              maxlength="500"
+              [ngModel]="notes()"
+              (ngModelChange)="notes.set($event)"
+              [disabled]="busy()"
+            ></textarea>
+          </label>
+          @if (!auth.authenticated()) {
+            <a
+              class="action primary"
+              routerLink="/login"
+              [queryParams]="{ returnUrl: '/visitar/reservar-mesa' }"
+              >Iniciar sesión para reservar</a
+            >
+          } @else if (!auth.profile()?.clienteId) {
+            <p>Completá tu ficha de cliente antes de reservar.</p>
+            <a routerLink="/visitar/mi-perfil">Abrir mi perfil</a>
+          } @else {
+            <button
+              type="button"
+              class="action primary"
+              [disabled]="busy() || uncertain()"
+              (click)="reserve()"
+            >
+              {{ busy() ? 'Guardando…' : 'Confirmar reserva de mesa' }}
+            </button>
+          }
         }
-      </div>
+      </section>
     }
   }
-
-  <section class="reception-panel work-pane table-history" aria-label="Reservaciones de mesas">
-    <header class="work-heading table-filters">
-      <h2>{{ staff ? 'Agenda de mesas' : 'Mis reservas de mesa' }}</h2>
-      @if (staff) {
-        <label class="field"
-          >Fecha de la agenda<input
-            #agenda
-            type="date"
-            [value]="date()"
-            (input)="date.set(agenda.value)"
-        /></label>
-        <button class="action secondary" type="button" (click)="date.set('')">
-          Ver todas las fechas
+  @if (auth.authenticated()) {
+    <section class="reception-panel table-history" aria-label="Reservaciones de mesas">
+      <div class="reception-toolbar">
+        <h2>{{ staff ? 'Agenda' : 'Mis reservas de mesa' }}</h2>
+        @if (staff) {
+          <label class="field"
+            >Fecha de la agenda<input
+              type="date"
+              [ngModel]="date()"
+              (ngModelChange)="date.set($event); page.set(1); load()"
+              [disabled]="busy() || loading()"
+          /></label>
+        }
+        <button
+          type="button"
+          class="action secondary"
+          [disabled]="busy() || loading()"
+          (click)="load()"
+        >
+          Actualizar agenda
         </button>
-      }
-    </header>
-    <div class="work-scroll" role="region" aria-label="Resultados de reservas de mesa" tabindex="0">
+      </div>
       @if (loading()) {
-        <div class="loading-rows" role="status" aria-label="Cargando mesas">
-          <app-skeleton [height]="56" /><app-skeleton [height]="56" />
-        </div>
+        <div role="status" aria-label="Cargando reservas"><app-skeleton [height]="70" /></div>
       } @else {
-        @for (item of visible(); track item.id) {
-          <article class="record table-record">
+        @for (item of bookings(); track item.reservacionMesaId) {
+          <article class="table-record">
             <div>
-              <strong>{{ item.table }} · {{ item.area }}</strong
-              ><small>{{ item.id }} · {{ item.guest }}</small>
+              <strong>Mesa {{ item.mesa }} · Reserva #{{ item.reservacionMesaId }}</strong>
+              <p>{{ item.clienteNombre }} · {{ item.cantidadPersonas }} personas</p>
+              <p>
+                {{ item.fechaInicioUtc | date: 'dd/MM/yyyy HH:mm' : '-0600' }} —
+                {{ item.fechaFinUtc | date: 'HH:mm' : '-0600' }}
+              </p>
+              @if (item.observaciones) {
+                <p>{{ item.observaciones }}</p>
+              }
             </div>
-            <div>
-              {{ item.date | date: 'dd/MM/yyyy' : 'UTC' }} · {{ item.time
-              }}<small>{{ item.people }} personas</small>
-            </div>
-            <span class="badge" [attr.data-status]="item.status">{{ item.status }}</span>
-            @if (item.status === 'Confirmada') {
-              <div class="table-options">
-                @if (staff) {
-                  <button
-                    class="action primary"
-                    type="button"
-                    (click)="update(item.id, 'Atendida')"
-                  >
-                    Registrar llegada
-                  </button>
-                }
+            <span class="status-badge">{{ states[item.estado] }}</span>
+            <div class="table-options">
+              @if (item.estado === 1 && future(item)) {
                 <button
-                  class="action secondary"
                   type="button"
-                  (click)="update(item.id, 'Cancelada')"
+                  class="action secondary"
+                  [disabled]="busy() || uncertain()"
+                  (click)="prepare(item, 'cancel')"
                 >
                   Cancelar reserva
                 </button>
-              </div>
-            } @else if (staff && item.status === 'Atendida') {
-              <a
-                class="action secondary"
-                routerLink="/explorar/restaurante/pedidos"
-                [queryParams]="{ mesa: item.table }"
-                >Abrir comanda</a
-              >
-            }
+              }
+              @if (staff && item.estado === 1 && current(item)) {
+                <button
+                  type="button"
+                  class="action primary"
+                  [disabled]="busy() || uncertain()"
+                  (click)="prepare(item, 'arrive')"
+                >
+                  Registrar llegada
+                </button>
+              }
+              @if (staff && item.estado === 2) {
+                <a
+                  class="action primary"
+                  [routerLink]="['/explorar/restaurante/comanda', item.reservacionMesaId]"
+                  >Abrir comanda</a
+                ><button
+                  type="button"
+                  class="action secondary"
+                  [disabled]="busy() || uncertain()"
+                  (click)="prepare(item, 'finish')"
+                >
+                  Finalizar visita
+                </button>
+              }
+            </div>
           </article>
         } @empty {
-          <p class="empty">No hay reservas de mesa para mostrar.</p>
+          <p>No hay reservas en esta página.</p>
         }
+        <nav class="reception-pages" aria-label="Páginas de reservas">
+          <button
+            type="button"
+            class="action secondary"
+            [disabled]="page() === 1 || busy()"
+            (click)="paginate(-1)"
+          >
+            Anterior</button
+          ><span>Página {{ page() }}</span
+          ><button
+            type="button"
+            class="action secondary"
+            [disabled]="bookings().length < 20 || busy()"
+            (click)="paginate(1)"
+          >
+            Siguiente
+          </button>
+        </nav>
       }
-    </div>
-  </section>
+    </section>
+  }
+  <dialog
+    #operationDialog
+    class="reservation-dialog"
+    aria-label="Confirmar operación de mesa"
+    (cancel)="busy() ? $event.preventDefault() : pending.set(null)"
+    (close)="pending.set(null)"
+  >
+    @if (pending(); as action) {
+      <section class="reception-panel confirmation" aria-label="Confirmar operación de mesa">
+        @if (error()) {
+          <p class="form-error" role="alert">{{ error() }}</p>
+        }
+        <h2>
+          {{
+            action.kind === 'cancel'
+              ? 'Cancelar reserva'
+              : action.kind === 'arrive'
+                ? 'Registrar llegada'
+                : 'Finalizar visita'
+          }}
+          · Mesa {{ action.booking.mesa }}
+        </h2>
+        <p>
+          {{
+            action.kind === 'finish'
+              ? 'La mesa solo se libera si no hay pedidos pendientes ni deuda.'
+              : 'Se actualizará la reserva #' + action.booking.reservacionMesaId + '.'
+          }}
+        </p>
+        <button
+          class="action primary"
+          type="button"
+          [disabled]="busy() || uncertain()"
+          (click)="perform()"
+        >
+          Confirmar operación</button
+        ><button
+          class="action secondary"
+          type="button"
+          [disabled]="busy()"
+          (click)="operationDialog.close()"
+        >
+          Volver
+        </button>
+      </section>
+    }
+  </dialog>
 </section>

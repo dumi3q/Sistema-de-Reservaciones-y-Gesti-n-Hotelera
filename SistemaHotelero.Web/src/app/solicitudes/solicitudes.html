@@ -1,137 +1,295 @@
-<section class="page" [attr.aria-busy]="loading()" aria-labelledby="requests-title">
+<section class="page" [attr.aria-busy]="loading() || busy()" aria-labelledby="requests-title">
   <header class="page-heading">
     <div>
-      <h1 id="requests-title">{{ staff ? 'Solicitudes de servicio' : 'Mis solicitudes' }}</h1>
+      <h1 id="requests-title">
+        {{
+          worker()
+            ? 'Mis solicitudes asignadas'
+            : staff
+              ? 'Solicitudes de servicio'
+              : 'Mis solicitudes'
+        }}
+      </h1>
       <p>
         {{
           staff
-            ? 'Asigna las solicitudes y registra cuándo quedan resueltas.'
-            : 'Pide toallas, limpieza o ayuda con tu habitación.'
+            ? worker()
+              ? 'Consultá tus habitaciones y atendé los trabajos que te asignaron.'
+              : 'Registrá trabajos, asigná personal y consultá el avance.'
+            : 'Pedí limpieza, toallas o ayuda durante tu estadía.'
         }}
       </p>
     </div>
+    <button
+      class="action secondary"
+      type="button"
+      (click)="load()"
+      [disabled]="loading() || busy()"
+    >
+      Actualizar bandeja
+    </button>
   </header>
-  <p class="demo-note-inline">Solicitudes de prueba. Se reinician al recargar.</p>
-  <p class="notice" role="status">{{ message() }}</p>
-
-  <div class="request-grid" [class.staff-queue]="staff">
-    @if (!staff) {
+  @if (!allowed()) {
+    <p role="alert">Tu cuenta no tiene permiso para gestionar solicitudes.</p>
+  } @else {
+    @if (error()) {
+      <p class="notice" role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p class="notice" role="status">{{ message() }}</p>
+    }
+    <div class="request-grid">
       <section class="reception-panel request-panel" aria-label="Nueva solicitud">
-        <h2>Nueva solicitud</h2>
-        @if (loading()) {
-          <app-skeleton [height]="160" />
-        } @else if (demo.stays().length) {
-          <form class="request-form" (submit)="$event.preventDefault(); submit()">
-            <label class="field"
-              >Habitación
-              <select #room [value]="stay()" (change)="stay.set(room.value)">
-                @for (item of demo.stays(); track item.id) {
-                  <option [value]="item.id">{{ item.roomId }}</option>
-                }
-              </select>
-            </label>
-            <label class="field"
-              >¿Qué necesitas?
-              <select #type required [value]="category()" (change)="category.set(type.value)">
-                <option value="">Elige un tipo de solicitud</option>
-                @for (item of demo.categories; track item) {
-                  <option [value]="item">{{ item }}</option>
-                }
-              </select>
-            </label>
-            <label class="field"
-              >Detalles
-              <textarea
-                #detail
-                required
-                rows="3"
-                maxlength="300"
-                placeholder="Ej. Necesito dos toallas adicionales"
-                [value]="notes()"
-                (input)="notes.set(detail.value)"
-              ></textarea>
-            </label>
-            <button class="action primary" type="submit">Enviar solicitud</button>
-          </form>
+        @if (worker()) {
+          <h2>Mis habitaciones</h2>
+          @for (item of rooms(); track item.habitacionId) {
+            <p>Habitación {{ item.habitacion }} · {{ item.edificio }}</p>
+          } @empty {
+            <p>No tenés habitaciones asignadas por el momento.</p>
+          }
         } @else {
-          <p>Podrás enviar solicitudes cuando recepción registre tu check-in.</p>
-          <a class="action secondary" routerLink="/visitar/mis-reservaciones"
-            >Ver mis reservaciones</a
-          >
+          <h2>{{ staff ? 'Nuevo trabajo' : 'Nueva solicitud' }}</h2>
+          @if (loading()) {
+            <app-skeleton [height]="220" />
+          } @else if (rooms().length && types().length) {
+            <form class="request-form" (submit)="$event.preventDefault(); submit()">
+              <label class="field"
+                >Habitación
+                <select
+                  #destination
+                  required
+                  [value]="room()"
+                  (change)="room.set(destination.value)"
+                  [disabled]="busy() || uncertain()"
+                >
+                  @for (item of rooms(); track item.habitacionId) {
+                    <option [value]="item.habitacionId">
+                      {{ item.habitacion }} · {{ item.edificio }}
+                    </option>
+                  }
+                </select>
+              </label>
+              <label class="field"
+                >¿Qué necesitás?
+                <select
+                  #category
+                  required
+                  [value]="type()"
+                  (change)="type.set(category.value)"
+                  [disabled]="busy() || uncertain()"
+                >
+                  <option value="">Elegí un servicio</option>
+                  @for (item of types(); track item.id) {
+                    <option [value]="item.id">{{ item.nombre }}</option>
+                  }
+                </select>
+              </label>
+              @if (staff) {
+                <label class="field"
+                  >Prioridad
+                  <select #urgency [value]="priority()" (change)="priority.set(urgency.value)">
+                    <option value="1">Baja</option>
+                    <option value="2">Media</option>
+                    <option value="3">Alta</option>
+                  </select>
+                </label>
+              }
+              <label class="field"
+                >Detalles
+                <textarea
+                  #description
+                  required
+                  maxlength="500"
+                  rows="3"
+                  [value]="notes()"
+                  (input)="notes.set(description.value)"
+                  placeholder="Por ejemplo: necesito dos toallas adicionales"
+                  [disabled]="busy() || uncertain()"
+                ></textarea>
+              </label>
+              <button
+                class="action primary"
+                type="submit"
+                [disabled]="busy() || uncertain() || !type() || !notes().trim()"
+              >
+                {{ busy() ? 'Guardando…' : 'Enviar solicitud' }}
+              </button>
+            </form>
+          } @else if (!error()) {
+            <p>
+              {{
+                staff
+                  ? 'No hay habitaciones o tipos activos disponibles.'
+                  : 'Podrás pedir servicio cuando recepción registre tu check-in.'
+              }}
+            </p>
+            @if (!staff) {
+              <a class="action secondary" routerLink="/visitar/mis-reservaciones"
+                >Ver mis reservaciones</a
+              >
+            }
+          }
+        }
+        @if (detailLoading()) {
+          <div role="status" aria-label="Cargando historial"><app-skeleton [height]="130" /></div>
+        }
+        @if (detail(); as item) {
+          <h2>Solicitud #{{ item.id }}</h2>
+          <p>{{ item.habitacion }} · {{ item.tipoSolicitudNombre }}</p>
+          <p>{{ item.descripcion }}</p>
+          <p>Responsable: {{ item.asignadoA || 'Pendiente de asignación' }}</p>
+          @if (item.comentarioCierre) {
+            <p>Comentario de cierre: {{ item.comentarioCierre }}</p>
+          }
+          <ol aria-label="Historial de la solicitud">
+            @for (event of item.historial; track event.id) {
+              <li>
+                {{ event.fechaUtc | date: 'dd/MM/yyyy HH:mm' : '-0600' }} ·
+                {{ stateNames[event.estadoNuevo] }}
+                <p>{{ event.comentario }}</p>
+              </li>
+            }
+          </ol>
         }
       </section>
-    }
-
-    <section class="reception-panel work-pane" aria-label="Listado de solicitudes">
-      <div class="work-heading request-heading">
-        <h2>{{ staff ? 'Solicitudes recibidas' : 'Tus solicitudes' }}</h2>
-        <label class="field"
-          >Estado
-          <select #state [value]="filter()" (change)="filter.set(state.value)">
-            @for (option of filters; track option) {
-              <option [value]="option">{{ option }}</option>
-            }
-          </select>
-        </label>
-      </div>
-      <div class="work-scroll" role="region" aria-label="Resultados de solicitudes" tabindex="0">
+      <section class="reception-panel work-pane" aria-label="Bandeja de solicitudes">
+        <div class="work-heading request-heading">
+          <h2>{{ staff ? 'Solicitudes recibidas' : 'Tus solicitudes' }}</h2>
+          <label class="field"
+            >Mostrar
+            <select #state [value]="filter()" (change)="filter.set(state.value); page.set(1)">
+              <option>Abiertas</option>
+              <option>Resueltas</option>
+              <option>Todas</option>
+            </select>
+          </label>
+        </div>
         @if (loading()) {
-          <div class="loading-rows" role="status" aria-label="Cargando solicitudes">
-            <app-skeleton [height]="74" /><app-skeleton [height]="74" />
-          </div>
+          <app-skeleton [height]="220" />
         } @else {
           @for (item of visible(); track item.id) {
             <article class="request">
               <div class="detail-head">
-                <div>
-                  <strong>{{ item.category }}</strong
-                  ><small>{{ item.id }} · Habitación {{ item.room }}</small>
-                </div>
-                <span class="badge" [attr.data-status]="item.status">{{ item.status }}</span>
+                <strong>#{{ item.id }} · {{ item.tipoSolicitudNombre }}</strong>
+                <span class="badge">{{ stateNames[item.estado] }}</span>
               </div>
-              <p>{{ item.notes }}</p>
-              @if (item.assignedTo) {
-                <small>Equipo asignado · {{ item.assignedTo }}</small>
+              <p>
+                Habitación {{ item.habitacion }} ·
+                {{ item.fechaSolicitudUtc | date: 'dd/MM HH:mm' : '-0600' }}
+              </p>
+              @if (item.atrasada) {
+                <strong role="status">Superó el tiempo objetivo de atención</strong>
               }
-              @if (staff && item.status === 'Pendiente') {
+              <p>{{ item.descripcion }}</p>
+              <p>{{ item.asignadoA ? 'Responsable: ' + item.asignadoA : 'Sin asignar' }}</p>
+              <button
+                class="action secondary"
+                type="button"
+                (click)="open(item)"
+                [disabled]="busy()"
+              >
+                Ver historial
+              </button>
+              @if (worker() && item.estado === 2) {
+                <button
+                  class="action primary"
+                  (click)="startTask(item)"
+                  [disabled]="busy() || uncertain()"
+                >
+                  Iniciar trabajo
+                </button>
+              }
+              @if (worker() && item.estado === 3) {
                 <form
-                  class="request-actions"
-                  (submit)="$event.preventDefault(); feedback(demo.assign(item.id, team.value))"
+                  class="request-form"
+                  (submit)="$event.preventDefault(); finishTask(item, completion.value)"
                 >
                   <label class="field"
-                    >Asignar equipo
-                    <select #team required>
-                      <option value="">Selecciona un equipo</option>
-                      @for (entry of demo.teams; track entry) {
-                        <option [value]="entry">{{ entry }}</option>
+                    >Comentario de finalización<textarea
+                      #completion
+                      required
+                      maxlength="500"
+                      rows="2"
+                      [disabled]="busy() || uncertain()"
+                    ></textarea>
+                  </label>
+                  <button class="action primary" type="submit" [disabled]="busy() || uncertain()">
+                    Completar trabajo
+                  </button>
+                </form>
+              }
+              @if (staff && !worker() && item.estado <= 2) {
+                <form
+                  class="request-actions"
+                  (submit)="$event.preventDefault(); assign(item, worker.value)"
+                >
+                  <label class="field"
+                    >Personal responsable
+                    <select #worker required [disabled]="busy() || uncertain()">
+                      <option value="">Elegí una persona</option>
+                      @for (person of workers(); track person.usuarioId) {
+                        <option [value]="person.usuarioId">{{ person.nombre }}</option>
                       }
                     </select>
                   </label>
-                  <button class="action primary" type="submit">Asignar</button>
+                  <button class="action primary" type="submit" [disabled]="busy() || uncertain()">
+                    {{ item.estado === 2 ? 'Cambiar asignación' : 'Asignar' }}
+                  </button>
                 </form>
-              } @else if (staff && (item.status === 'Asignada' || item.status === 'En curso')) {
-                <button
-                  class="action primary"
-                  type="button"
-                  (click)="feedback(demo.advance(item.id))"
-                >
-                  {{ item.status === 'Asignada' ? 'Iniciar atención' : 'Marcar resuelta' }}
-                </button>
-              } @else if (!staff && item.status === 'Pendiente') {
-                <button
-                  class="action secondary"
-                  type="button"
-                  (click)="feedback(demo.cancel(item.id)); filter.set('Todas')"
-                >
-                  Cancelar solicitud
-                </button>
+              }
+              @if (!worker() && item.estado < (staff ? 4 : 3)) {
+                <details>
+                  <summary>Cancelar solicitud</summary>
+                  <form
+                    class="request-form"
+                    (submit)="$event.preventDefault(); cancel(item, reason.value)"
+                  >
+                    <label class="field"
+                      >Motivo de cancelación<textarea
+                        #reason
+                        required
+                        maxlength="500"
+                        rows="2"
+                        [disabled]="busy() || uncertain()"
+                      ></textarea>
+                    </label>
+                    <button
+                      class="action secondary"
+                      type="submit"
+                      [disabled]="busy() || uncertain()"
+                    >
+                      Confirmar cancelación
+                    </button>
+                  </form>
+                </details>
               }
             </article>
           } @empty {
-            <p class="empty">No hay solicitudes con este filtro.</p>
+            @if (!error()) {
+              <p class="request">No hay solicitudes en este estado.</p>
+            }
+          }
+          @if (pages() > 1) {
+            <nav class="request-actions" aria-label="Páginas de solicitudes">
+              <button
+                class="action secondary"
+                (click)="page.set(page() - 1)"
+                [disabled]="page() === 1"
+              >
+                Anterior
+              </button>
+              <span>Página {{ page() }} de {{ pages() }}</span>
+              <button
+                class="action secondary"
+                (click)="page.set(page() + 1)"
+                [disabled]="page() >= pages()"
+              >
+                Siguiente
+              </button>
+            </nav>
           }
         }
-      </div>
-    </section>
-  </div>
+      </section>
+    </div>
+  }
 </section>

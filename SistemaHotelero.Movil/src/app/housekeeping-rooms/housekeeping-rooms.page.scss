@@ -1,12 +1,1 @@
-/* Los filtros secundarios se recogen para dar espacio al listado de habitaciones. */
-.room-filters {
-  padding: 0 12px;
-  border: 1px solid #dce3d6;
-  border-radius: 12px;
-  background: #fffefa;
-}
-ion-card h2 {
-  font-size: 1.2rem;
-  font-weight: 700;
-  margin: 0;
-}
+@use '../shared/service-requests';

@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -12,7 +12,10 @@ import {
   IonButton,
 } from '@ionic/angular';
 
-/** Presenta solicitud, confirmación y cambio de contraseña sin enviar correos ni almacenar secretos. */
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { AuthSessionService } from '../core/auth/auth-session.service';
+
+/** Gestiona la recuperación con AuthSessionService sin conservar códigos ni contraseñas. */
 @Component({
   selector: 'app-recover',
   imports: [
@@ -31,6 +34,9 @@ import {
   styleUrl: './recover.page.scss',
 })
 export class RecoverPage {
+  private readonly auth = inject(AuthSessionService);
+  readonly loading = signal(false);
+  code = '';
   readonly step = signal<'email' | 'sent' | 'reset' | 'done'>('email');
   readonly message = signal('');
   readonly visible = signal(false);
@@ -38,25 +44,44 @@ export class RecoverPage {
   password = '';
   confirm = '';
 
-  /** Revisa el correo y abre la confirmación del flujo simulado. */
-  request(): void {
+  /** Solicita a la API el código de recuperación para el correo indicado. */
+  async request(): Promise<void> {
+    if (this.loading()) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) {
       this.message.set('Escribe un correo electrónico válido.');
       return;
     }
     this.message.set('');
-    this.step.set('sent');
+    this.loading.set(true);
+    try {
+      await this.auth.recover(this.email.trim());
+      this.step.set('sent');
+    } catch (error) {
+      this.message.set(apiFailure(error).message);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
-  /** Valida la nueva contraseña y limpia los campos al terminar la vista de prueba. */
-  reset(): void {
-    if (this.password.length < 8 || this.password !== this.confirm) {
-      this.message.set('Usa al menos 8 caracteres y repite la misma contraseña.');
+  /** Valida el código y la nueva contraseña antes de enviarlos a la API. */
+  async reset(): Promise<void> {
+    if (this.loading()) return;
+    if (!this.code.trim() || this.password.length < 10 || this.password !== this.confirm) {
+      this.message.set('Escribe el código recibido y usa al menos 10 caracteres; las contraseñas deben coincidir.');
       return;
     }
-    this.password = '';
-    this.confirm = '';
-    this.message.set('');
-    this.step.set('done');
+    this.loading.set(true);
+    try {
+      await this.auth.resetPassword(this.email.trim(), this.code.trim(), this.password);
+      this.code = '';
+      this.message.set('');
+      this.step.set('done');
+    } catch (error) {
+      this.message.set(apiFailure(error).message);
+    } finally {
+      this.password = '';
+      this.confirm = '';
+      this.loading.set(false);
+    }
   }
 }

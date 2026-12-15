@@ -10,6 +10,7 @@ using SistemaHotelero.Utilitarios;
 namespace SistemaHotelero.LogicaNegocio.Implementacion
 {
     // Las reglas solo afectan cotizaciones nuevas: cada reserva ya guardó el precio de sus noches
+    /// <summary>Gestiona temporadas y ajustes semanales para el cálculo de nuevas noches en hospedaje.</summary>
     public class ReglaTarifaLN : BaseLN<ReglaTarifaLN>, IReglaTarifaLN
     {
         private static readonly List<string> Includes = new() { "TipoHabitacion" };
@@ -172,6 +173,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
             if (datos.TipoAjuste == (byte)TipoAjusteTarifa.Porcentaje && (datos.Valor < -100 || datos.Valor > 500))
                 return Falla<TReglaTarifa>("El porcentaje debe estar entre -100 y 500.");
+
+            if (decimal.Round(datos.Valor, 2) != datos.Valor || datos.Valor < -9999999999999999.99m || datos.Valor > 9999999999999999.99m)
+                return Falla<TReglaTarifa>("El ajuste admite hasta dos decimales y debe caber en el importe de la base de datos.");
 
             if (datos.TipoHabitacionId != null)
             {

@@ -1,37 +1,31 @@
-.invoice {
-  max-width: 720px;
-  padding: 18px;
+.invoice-document {
+  padding: 1.5rem;
+  margin-bottom: 1rem;
 }
-
-.invoice h2 {
-  margin-top: 0;
-}
-
 .invoice-lines p,
-.invoice dl div {
+dl div {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--border);
-  padding-block: 8px;
+  gap: 1rem;
+}
+.invoice-lines {
+  border-block: 1px solid var(--border);
+}
+dd {
   margin: 0;
 }
-
-.invoice dd {
-  margin: 0;
-  font-weight: 650;
+.invoice-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
-
-.invoice-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.empty-link {
-  margin: 0 16px 16px;
-}
-
-@media (max-width: 460px) {
-  .invoice-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+@media print {
+  button,
+  a {
+    display: none !important;
+  }
+  .invoice-document {
+    border: 0;
   }
 }

@@ -10,6 +10,7 @@ using SistemaHotelero.Utilitarios;
 
 namespace SistemaHotelero.LogicaNegocio.Implementacion
 {
+    /// <summary>Gestiona el inventario mediante repositorios de la unidad de trabajo y conserva historial de cambios operativos.</summary>
     public class HabitacionLN : BaseLN<HabitacionLN>, IHabitacionLN
     {
         private static readonly List<string> IncludesDetalle = new()
@@ -262,6 +263,13 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                         "La habitación está ocupada; su estado cambia con el check-out.",
                         CodigosRespuesta.Conflicto);
 
+                var estadiasActivas = await _unidadDeTrabajo.TEstadia.ContarAsync(
+                    e => e.Estado == 1 && e.CheckOutRealUtc == null && e.ReservacionHabitacion.HabitacionId == habitacionId);
+                if (!estadiasActivas.Success)
+                    return Falla<THabitacion, int?>(estadiasActivas);
+                if (estadiasActivas.Data > 0)
+                    return Falla<THabitacion>("La habitación tiene una estadía activa. Registrá primero el check-out.", CodigosRespuesta.Conflicto);
+
                 _unidadDeTrabajo.EmpezarTransaccion();
 
                 habitacion.Estado = (byte)nuevo;
@@ -321,16 +329,19 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 if (existe.Data == 0)
                     return Falla<THabitacion>("Habitación no encontrada.", CodigosRespuesta.NoEncontrado);
 
-                var ids = amenidades.Select(x => x.AmenidadId).ToList();
-                var validas = await _unidadDeTrabajo.TAmenidad.ContarAsync(x => ids.Contains(x.Id) && x.Activo);
-                if (!validas.Success)
-                    return Falla<THabitacion, int?>(validas);
-                if (validas.Data != ids.Count)
-                    return Falla<THabitacion>("Alguna amenidad no existe o está inactiva.");
-
                 var actuales = await _unidadDeTrabajo.THabitacionAmenidad.BuscarAsync(x => x.HabitacionId == habitacionId);
                 if (!actuales.Success)
                     return Falla<THabitacion, IEnumerable<HabitacionAmenidade>>(actuales);
+
+                // Una amenidad desactivada puede conservarse sin cambios, pero no asignarse ni ampliarse.
+                var conservadas = actuales.Data!.Where(a => amenidades.Any(n => n.AmenidadId == a.AmenidadId && n.Cantidad == a.Cantidad))
+                    .Select(a => a.AmenidadId).ToHashSet();
+                var idsNuevos = amenidades.Where(a => !conservadas.Contains(a.AmenidadId)).Select(a => a.AmenidadId).ToList();
+                var validas = await _unidadDeTrabajo.TAmenidad.ContarAsync(x => idsNuevos.Contains(x.Id) && x.Activo);
+                if (!validas.Success)
+                    return Falla<THabitacion, int?>(validas);
+                if (validas.Data != idsNuevos.Count)
+                    return Falla<THabitacion>("Alguna amenidad nueva o modificada no existe o está inactiva.");
 
                 _unidadDeTrabajo.EmpezarTransaccion();
 
@@ -402,8 +413,11 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 if (datos.Url.Length == 0 || datos.Url.Length > 500)
                     return Falla<TFotoHabitacion>("La URL es obligatoria (máximo 500 caracteres).");
 
-                if (!Uri.TryCreate(datos.Url, UriKind.RelativeOrAbsolute, out _))
-                    return Falla<TFotoHabitacion>("La URL no es válida.");
+                if (!UrlFotoPermitida(datos.Url))
+                    return Falla<TFotoHabitacion>("Usá una URL HTTPS sin credenciales o una ruta local absoluta de imagen.");
+
+                if (datos.Orden < 0)
+                    return Falla<TFotoHabitacion>("El orden de la foto no puede ser negativo.");
 
                 if (datos.Descripcion != null && datos.Descripcion.Length > 200)
                     return Falla<TFotoHabitacion>("La descripción admite máximo 200 caracteres.");
@@ -566,6 +580,17 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 _unidadDeTrabajo.Rollback();
                 return Excepcion<TFotoHabitacion>(ex, $"Error al marcar la foto {fotoId} como principal.");
             }
+        }
+
+        /// <summary>Admite imágenes HTTPS y rutas del sitio; descarta esquemas ejecutables, credenciales y rutas ambiguas.</summary>
+        private static bool UrlFotoPermitida(string url)
+        {
+            if (url.Any(char.IsWhiteSpace) || url.Contains('\\'))
+                return false;
+            if (url.StartsWith('/') && !url.StartsWith("//"))
+                return !url.Contains("%2f", StringComparison.OrdinalIgnoreCase) && !url.Contains("%5c", StringComparison.OrdinalIgnoreCase);
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
         }
 
         #endregion

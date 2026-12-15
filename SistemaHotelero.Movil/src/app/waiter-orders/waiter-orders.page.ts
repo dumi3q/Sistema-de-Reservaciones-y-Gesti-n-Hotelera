@@ -1,14 +1,11 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   IonBackButton,
   IonBadge,
   IonButton,
   IonButtons,
-  IonCard,
-  IonCardContent,
   IonContent,
   IonHeader,
   IonSelect,
@@ -17,21 +14,23 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 
-import { StaffOperationsService } from '../core/work/staff-operations.service';
-
-/** Filtra comandas y destaca los platos listos para servir. */
+import { orderStates } from '../../../../ContratosFrontend/restaurante.models';
+import { RestaurantApiService } from '../core/restaurante/restaurant-api.service';
+import { RestaurantStateService } from '../core/restaurante/restaurant-state.service';
+import { ViewStateComponent } from '../shared/view-state/view-state.component';
+/** Cola paginada en SQL; mantiene separados los pedidos de mesas y los enviados a habitaciones. */
 @Component({
   selector: 'app-waiter-orders',
+  providers: [RestaurantStateService],
   imports: [
     CurrencyPipe,
     DatePipe,
     RouterLink,
+    ViewStateComponent,
     IonBackButton,
     IonBadge,
     IonButton,
     IonButtons,
-    IonCard,
-    IonCardContent,
     IonContent,
     IonHeader,
     IonSelect,
@@ -43,24 +42,44 @@ import { StaffOperationsService } from '../core/work/staff-operations.service';
   styleUrl: './waiter-orders.page.scss',
 })
 export class WaiterOrdersPage {
-  readonly work = inject(StaffOperationsService);
+  readonly state = inject(RestaurantStateService);
+  private readonly api = inject(RestaurantApiService);
   private readonly route = inject(ActivatedRoute);
-  private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
-  readonly filter = signal('');
-  readonly selectedFilter = computed(() => this.filter() || this.query().get('filter') || 'Activas');
-  readonly visible = computed(() =>
-    this.work
-      .orders()
-      .filter(
-        (item) =>
-          this.selectedFilter() === 'Todas' ||
-          (this.selectedFilter() === 'Activas'
-            ? !['Entregado', 'Cancelado'].includes(item.status)
-            : item.status === this.selectedFilter()),
-      ),
-  );
-  /** Respeta el filtro del enlace al volver a entrar desde el aviso de platos listos. */
+  readonly modality = signal(2);
+  readonly filter = signal(0);
+  readonly page = signal(1);
+  readonly states = orderStates;
+  readonly reservation = signal<number | undefined>(undefined);
+  /** Recoge enlaces profundos y refresca la cola cuando Ionic vuelve a mostrarla. */
   ionViewWillEnter(): void {
-    this.filter.set('');
+    this.reservation.set(Number(this.route.snapshot.queryParamMap.get('reserva')) || undefined);
+    void this.load();
+  }
+  /** No filtra un primer bloque local: envía modalidad y estado al servidor antes de paginar. */
+  async load(): Promise<void> {
+    if (this.state.busy() || this.state.loading()) return;
+    this.state.orders.set([]);
+    const orders = await this.state.read(() =>
+      this.api.orders(this.modality(), this.page(), this.filter() || undefined, this.reservation()),
+    );
+    if (orders) this.state.orders.set(orders);
+  }
+  /** Al cambiar de modalidad se descarta cualquier filtro de una visita de mesa. */
+  mode(value: number): void {
+    this.modality.set(value);
+    this.reservation.set(undefined);
+    this.page.set(1);
+    void this.load();
+  }
+  /** Cambia de estado desde el primer bloque. */
+  status(value: number): void {
+    this.filter.set(value);
+    this.page.set(1);
+    void this.load();
+  }
+  /** Navega bloques de veinte pedidos sin repetir escrituras. */
+  paginate(delta: number): void {
+    this.page.update((p) => Math.max(1, p + delta));
+    void this.load();
   }
 }

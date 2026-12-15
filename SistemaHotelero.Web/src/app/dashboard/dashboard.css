@@ -45,13 +45,6 @@
   display: block;
   max-width: 90%;
 }
-.metric-icon {
-  position: absolute;
-  right: 16px;
-  top: 14px;
-  color: #9aa882;
-  font-size: 22px;
-}
 .metric-card app-skeleton {
   margin: 12px 0;
 }
@@ -148,24 +141,6 @@ td {
 tr:last-child td {
   border: 0;
 }
-.guest-initial {
-  display: inline-grid;
-  place-items: center;
-  border-radius: 50%;
-  width: 27px;
-  height: 27px;
-  background: #eee8d8;
-  color: #8a724a;
-  margin-right: 9px;
-  font-size: 12px;
-}
-.time-pill {
-  background: #edf3e6;
-  color: #4a6338;
-  padding: 6px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-}
 .empty-events {
   text-align: center;
   white-space: normal;
@@ -174,26 +149,6 @@ tr:last-child td {
 }
 .movements app-skeleton {
   margin-top: 12px;
-}
-.inventory-bar {
-  display: flex;
-  height: 12px;
-  overflow: hidden;
-  border-radius: 20px;
-  gap: 3px;
-  margin: 18px 0;
-}
-.occupied {
-  background: #3d6049;
-}
-.reserved {
-  background: #b7a275;
-}
-.available {
-  background: #b6c6a6;
-}
-.maintenance {
-  background: #d5d8ce;
 }
 .inventory-legend {
   display: flex;
@@ -207,18 +162,13 @@ tr:last-child td {
   align-items: center;
   gap: 5px;
 }
-.inventory-legend i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
 .building-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 9px;
   margin-top: 22px;
 }
-.building-summary a {
+.building-summary article {
   text-decoration: none;
   color: var(--ink);
   background: #f6f7f0;
@@ -250,10 +200,6 @@ tr:last-child td {
   text-decoration: none;
   color: var(--ink);
   padding-top: 18px;
-}
-.note-icon {
-  color: #a78b56;
-  font-size: 22px;
 }
 .daily-notes strong {
   display: block;
@@ -325,4 +271,20 @@ tr:last-child td {
 .movements .table-scroll {
   block-size: 285px;
   overflow-anchor: none;
+}
+
+.building-summary article {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+.building-summary article strong {
+  font-size: 24px;
+}
+.building-summary article small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
 }

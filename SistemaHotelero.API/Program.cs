@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -25,7 +26,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddDataProtection();
+// Conserva las claves entre reinicios de IIS; la carpeta se configura fuera del código.
+var proteccion = builder.Services.AddDataProtection().SetApplicationName("HotelHub");
+var carpetaClaves = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(carpetaClaves))
+{
+    if (!OperatingSystem.IsWindows())
+        throw new InvalidOperationException("La persistencia DPAPI configurada requiere Windows.");
+    proteccion.PersistKeysToFileSystem(new DirectoryInfo(carpetaClaves))
+        .ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
 builder.Services.AddScoped<IAuthorizationHandler, AutorizarHospedaje>();
 builder.Services.AddAuthorization(options =>
 {
@@ -159,6 +169,13 @@ builder.Services
                     return;
                 }
 
+                if (await hotel.Set<SistemaHotelero.Dominio.Entidades.VerificacionCorreo>()
+                    .AnyAsync(v => v.UsuarioId == usuarioId.Value && (!v.Verificada || v.Email != v.Usuario.Email), contexto.HttpContext.RequestAborted))
+                {
+                    contexto.Fail("El correo de la cuenta no está verificado.");
+                    return;
+                }
+
                 var sesion = contexto.Principal?.FindFirst("sesion_id")?.Value;
                 if (!Guid.TryParse(sesion, out var familiaId)
                     || !await hotel.RefreshTokens.AnyAsync(refresh =>
@@ -210,6 +227,14 @@ if (app.Environment.IsDevelopment())
 
 }
 
+// En publicación el cliente recibe un problema genérico y nunca una traza del servidor.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler(handler => handler.Run(context =>
+        Results.Problem(title: "No se pudo completar la operación.", statusCode: 500).ExecuteAsync(context)));
+    app.UseHsts();
+}
+
 app.UseHttpsRedirection();
 
 app.UseRouting();
@@ -221,6 +246,8 @@ app.UseAuthentication();
 
 app.UseAuthorization();
 
+// Comprueba el proceso sin revelar versión, configuración ni datos del hotel.
+app.MapGet("/health/live", () => Results.Ok(new { estado = "activo" })).AllowAnonymous();
 app.MapControllers();
 
 app.Run();

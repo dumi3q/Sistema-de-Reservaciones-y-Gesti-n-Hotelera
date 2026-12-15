@@ -1,142 +1,255 @@
-import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
-import {
-  ChangeDetectorRef,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  Account,
-  CajaDemoService,
-  PaymentMethod,
-  Receipt,
-  totalCents,
-} from '../core/demo/caja-demo.service';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import { normalizeReservationSearch } from '../core/demo/reservation-demo';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
+import { accountAmountDue, paymentMethod } from '../../../../ContratosFrontend/pagos.models';
+import type {
+  CashAccount,
+  CashDesk,
+  PaymentEntry,
+  PaymentReceipt,
+  PaymentRequest,
+} from '../../../../ContratosFrontend/pagos.models';
+import { AuthSessionService } from '../core/auth/auth-session.service';
+import { PaymentsApiService } from '../core/payments/payments-api.service';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Presenta cuentas abiertas y comprobantes de CajaDemoService. Coordina los diálogos de cobro y
- * de traslado a una habitación.
- */
+/** Gestiona pagos recibidos y comprobantes reales; el servidor confirma el anticipo en la misma transacción. */
 @Component({
   selector: 'app-caja',
-  imports: [CurrencyPipe, NgTemplateOutlet, RouterLink, Skeleton],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, Skeleton],
   templateUrl: './caja.html',
-  styleUrls: [
-    '../shared/explorer.css',
-    '../shared/recepcion.css',
-    '../shared/operacion.css',
-    './caja.css',
-  ],
+  styleUrls: ['../shared/explorer.css', '../shared/recepcion.css', './caja-real.css'],
 })
 export class Caja {
-  private readonly hotel = inject(HotelDemoService);
-  private readonly service = inject(CajaDemoService);
-  private readonly detector = inject(ChangeDetectorRef);
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('paymentDialog');
-  readonly accounts = this.service.accounts;
-  readonly receipts = this.service.receipts;
-  readonly activeStays = this.service.activeStays;
-  readonly selectedId = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('cuenta'));
-
-  /** Cuenta abierta que corresponde a la selección actual. */
-  readonly selected = computed(() => this.accounts().find((item) => item.id === this.selectedId()));
-  readonly receipt = signal<Receipt | null>(null);
-  readonly tab = signal<'cuentas' | 'comprobantes'>('cuentas');
-  readonly query = signal('');
+  readonly auth = inject(AuthSessionService);
+  private readonly api = inject(PaymentsApiService);
+  private readonly requested = Number(inject(ActivatedRoute).snapshot.queryParamMap.get('cuenta'));
+  readonly data = signal<CashDesk | null>(null);
+  readonly selected = signal<CashAccount | null>(null);
+  readonly history = signal<PaymentEntry[]>([]);
+  readonly receipt = signal<PaymentReceipt | null>(null);
   readonly loading = signal(true);
+  readonly detailLoading = signal(false);
+  readonly busy = signal(false);
+  readonly error = signal('');
   readonly message = signal('');
-  readonly pending = signal<Account | null>(null);
-  readonly method = signal<PaymentMethod>('Efectivo');
-  readonly stayId = signal('');
-  readonly modes = ['Efectivo', 'Tarjeta', 'Transferencia'] as const;
-  readonly operation = signal<'pago' | 'cargo'>('pago');
-  readonly totalCents = totalCents;
+  readonly query = signal('');
+  readonly tab = signal<'cuentas' | 'comprobantes'>('cuentas');
+  readonly methodLabel = paymentMethod;
+  readonly due = accountAmountDue;
+  /** Oculta reservas canceladas y conciliadas; sus comprobantes siguen disponibles en el archivo. */
+  readonly filtered = computed(() =>
+    (this.data()?.cuentas ?? [])
+      .filter(
+        (c) => !(c.reservaEstado === 5 && c.totalCargos === 0 && c.totalPagos === c.totalReversos),
+      )
+      .filter((c) =>
+        (c.huesped + ' ' + c.id + ' ' + (c.reservaCodigo ?? ''))
+          .toLocaleLowerCase()
+          .includes(this.query().trim().toLocaleLowerCase()),
+      ),
+  );
+  amount = 0;
+  method = 1;
+  reference = '';
+  lastFour = '';
+  stayId = 0;
+  private detailGeneration = 0;
+  private attempt: { accountId: number; fingerprint: string; request: PaymentRequest } | null =
+    null;
 
-  /** Cuentas que coinciden con el nombre, código o título buscado. */
-  readonly filtered = computed(() => {
-    const query = normalizeReservationSearch(this.query().trim());
-    return this.accounts().filter((item) =>
-      normalizeReservationSearch(item.title + ' ' + item.guest + ' ' + item.id).includes(query),
-    );
-  });
-
-  /** Carga las mesas y reservas, y abre la cuenta o el comprobante indicado en la URL. */
-  async ngOnInit() {
-    await Promise.all([this.hotel.loadTables(), this.hotel.loadReservations()]);
-    const requestedId = this.selectedId();
-    if (requestedId && !this.selected()) {
-      const receipt = this.receipts().find((item) => item.account.id === requestedId);
-      if (receipt) {
-        this.receipt.set(receipt);
-        this.tab.set('comprobantes');
-      } else {
-        this.message.set('No hay una cuenta abierta ni un comprobante para esa referencia.');
-      }
-    } else if (!requestedId) {
-      this.selectedId.set(this.accounts()[0]?.id ?? null);
-    }
-    this.loading.set(false);
+  /** Carga caja únicamente para la identidad administrativa admitida por la API. */
+  async ngOnInit(): Promise<void> {
+    await this.load();
   }
 
-  /** Cambia entre cuentas y comprobantes y selecciona un comprobante si hace falta. */
-  setTab(tab: 'cuentas' | 'comprobantes') {
-    this.tab.set(tab);
-    if (tab === 'comprobantes' && !this.receipt()) {
-      this.receipt.set(this.receipts()[0] ?? null);
-    }
-  }
-
-  /** Prepara y abre el diálogo de pago o de traslado para la cuenta elegida. */
-  open(account: Account, operation: 'pago' | 'cargo') {
-    this.pending.set(account);
-    this.operation.set(operation);
-    this.method.set('Efectivo');
-    this.stayId.set('');
-    this.detector.detectChanges();
-    this.dialog().nativeElement.showModal();
-  }
-
-  /** Cambia el método de pago si corresponde a una opción permitida. */
-  selectMethod(value: string) {
-    const method = this.modes.find((option) => option === value);
-    if (method) {
-      this.method.set(method);
+  /** Refresca cuentas; conserva la seleccionada después de registrar un pago. */
+  async load(): Promise<boolean> {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const selectedId = this.selected()?.id || this.requested;
+      const data = await this.api.cashDesk();
+      this.data.set(data);
+      const account = data.cuentas.find((c) => c.id === selectedId) ?? this.filtered()[0];
+      if (account) await this.select(account);
+      else this.selected.set(null);
+      return !this.error();
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+      return false;
+    } finally {
+      this.loading.set(false);
     }
   }
 
-  /** Registra el pago o el cargo en CajaDemoService y muestra el resultado. */
-  confirm() {
-    const account = this.pending();
-    if (!account) {
+  /** Abre el historial y sugiere el anticipo o saldo exigible, sin atribuir un pago al huésped equivocado. */
+  async select(account: CashAccount): Promise<void> {
+    if (this.busy()) return;
+    if (this.attempt && this.attempt.accountId !== account.id) {
+      this.error.set('Primero revisa o reintenta el registro pendiente de la cuenta actual.');
       return;
     }
-    if (this.operation() === 'pago') {
-      const receipt = this.service.pay(account.id, this.method());
-      if (!receipt) {
-        this.message.set('La cuenta ya no está disponible para cobrar.');
-      } else {
-        this.receipt.set(receipt);
-        this.tab.set('comprobantes');
-        this.message.set('Pago de prueba registrado. Comprobante ' + receipt.id + '.');
-      }
-    } else {
-      const transferred = this.service.transferToStay(account.id, this.stayId());
-      this.message.set(
-        transferred
-          ? 'Consumo cargado a la cuenta de la habitación.'
-          : 'No se pudo cargar el consumo. Revisa la cuenta y la estadía.',
-      );
-      if (transferred) {
-        this.selectedId.set(this.stayId());
-      }
+    const generation = ++this.detailGeneration;
+    this.selected.set(account);
+    this.receipt.set(null);
+    this.history.set([]);
+    this.detailLoading.set(true);
+    this.amount = this.due(account);
+    this.reference = '';
+    this.lastFour = '';
+    this.stayId = 0;
+    try {
+      const history = await this.api.payments(account.id);
+      if (generation === this.detailGeneration) this.history.set(history);
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    } finally {
+      if (generation === this.detailGeneration) this.detailLoading.set(false);
     }
-    this.dialog().nativeElement.close();
+  }
+
+  /** Valida el registro; los reintentos conservan la clave para evitar duplicar movimientos. */
+  async pay(): Promise<void> {
+    const account = this.selected();
+    if (!account || this.busy()) return;
+    const fingerprint = JSON.stringify([
+      this.amount,
+      this.method,
+      this.reference.trim(),
+      this.lastFour.trim(),
+    ]);
+    if (
+      this.attempt &&
+      (this.attempt.accountId !== account.id || this.attempt.fingerprint !== fingerprint)
+    ) {
+      this.error.set(
+        'Hay un registro sin respuesta definitiva. Reintenta sus mismos datos o consulta el historial antes de iniciar otro.',
+      );
+      return;
+    }
+    if (
+      !Number.isFinite(this.amount) ||
+      this.amount <= 0 ||
+      Math.round(this.amount * 100) / 100 !== this.amount ||
+      this.amount > this.due(account)
+    ) {
+      this.error.set('Indica un importe positivo, con hasta dos decimales y dentro del pendiente.');
+      return;
+    }
+    if (
+      (this.method !== 1 && !this.reference.trim()) ||
+      (this.method === 2 && this.lastFour && !/^\d{4}$/.test(this.lastFour))
+    ) {
+      this.error.set('Revisa la referencia y los últimos cuatro dígitos.');
+      return;
+    }
+    this.attempt ??= {
+      accountId: account.id,
+      fingerprint,
+      request: {
+        monto: this.amount,
+        metodoPago: this.method,
+        referencia: this.reference.trim() || null,
+        ultimosCuatro: this.method === 2 ? this.lastFour.trim() || null : null,
+        claveIdempotencia: crypto.randomUUID(),
+      },
+    };
+    this.busy.set(true);
+    this.error.set('');
+    this.message.set('');
+    try {
+      const result = await this.api.register(account.id, this.attempt.request);
+      this.attempt = null;
+      this.message.set(
+        'Pago registrado. El anticipo completo confirma la reserva automáticamente.',
+      );
+      this.busy.set(false);
+      if (!(await this.load())) this.selected.set(null);
+      this.receipt.set(await this.api.receipt(account.id, result.pagoId));
+    } catch (error) {
+      const failure = apiFailure(error);
+      if (failure.status >= 400 && failure.status < 500 && failure.status !== 408)
+        this.attempt = null;
+      this.error.set(failure.message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Permite conciliar un registro cuya respuesta se perdió antes de abrir una operación nueva. */
+  async reconcile(): Promise<void> {
+    if (!(await this.load())) return;
+    this.attempt = null;
+    this.message.set(
+      'Historial actualizado. Verifica importe y referencia antes de registrar otro pago.',
+    );
+  }
+
+  /** Consulta un comprobante; no crea facturas ni altera el movimiento. */
+  async showReceipt(paymentId: number): Promise<void> {
+    const account = this.selected(),
+      generation = this.detailGeneration;
+    if (!account) return;
+    try {
+      const receipt = await this.api.receipt(account.id, paymentId);
+      if (generation === this.detailGeneration) this.receipt.set(receipt);
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    }
+  }
+
+  /** Abre un comprobante de los movimientos recientes, incluso si la cuenta ya se cerró. */
+  async archivedReceipt(accountId: number, paymentId: number): Promise<void> {
+    this.error.set('');
+    this.receipt.set(null);
+    try {
+      this.receipt.set(await this.api.receipt(accountId, paymentId));
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    }
+  }
+
+  /** Solicita emisión; el backend comprueba saldo, datos fiscales y cierre de la estadía. */
+  async issue(): Promise<void> {
+    const account = this.selected();
+    if (!account || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const invoice = await this.api.issue(account.id);
+      this.message.set('Factura emitida: ' + invoice.numero);
+      this.busy.set(false);
+      await this.load();
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Envía el traslado a una estadía seleccionada del mismo cliente. */
+  async transfer(): Promise<void> {
+    const account = this.selected();
+    if (!account || !this.stayId || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.api.transfer(account.id, Number(this.stayId));
+      this.message.set('Consumo trasladado a la estadía.');
+      this.busy.set(false);
+      await this.load();
+    } catch (error) {
+      this.error.set(apiFailure(error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Abre la impresión del comprobante mostrado. */
+  print(): void {
+    window.print();
   }
 }

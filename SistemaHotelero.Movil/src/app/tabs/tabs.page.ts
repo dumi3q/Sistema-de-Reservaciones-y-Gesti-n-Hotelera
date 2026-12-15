@@ -15,8 +15,8 @@ import {
 import { filter, map } from 'rxjs';
 
 import { HotelMobileService } from '../core/hotel-mobile.service';
+import { GuestRoomCartService } from '../core/restaurante/guest-room-cart.service';
 import { MobileSessionService } from '../core/session/mobile-session.service';
-import { StaffOperationsService } from '../core/work/staff-operations.service';
 
 /** Aloja las cuatro secciones principales y conserva la navegación inferior de Ionic. */
 @Component({
@@ -35,8 +35,8 @@ export class TabsPage {
     { initialValue: this.router.url },
   );
   readonly session = inject(MobileSessionService);
-  readonly work = inject(StaffOperationsService);
   readonly demo = inject(HotelMobileService);
+  readonly guestCart = inject(GuestRoomCartService);
   /** Las cuatro opciones mantienen su posición y tamaño al cambiar el rol de muestra. */
   readonly navigation = computed(() => {
     if (this.session.staff()) {
@@ -54,7 +54,12 @@ export class TabsPage {
           label: waiter ? 'Comandas' : 'Habitaciones',
           icon: waiter ? 'receipt-outline' : 'bed-outline',
         },
-        { id: 'work-notifications', href: '/app/work-notifications', label: 'Avisos', icon: 'notifications-outline' },
+        {
+          id: waiter ? 'waiter-reservations' : 'housekeeping-history',
+          href: waiter ? '/app/waiter-reservations' : '/app/housekeeping-history',
+          label: waiter ? 'Agenda' : 'Historial',
+          icon: waiter ? 'clipboard-outline' : 'notifications-outline',
+        },
         { id: 'profile', href: '/app/profile', label: 'Mi cuenta', icon: 'person-circle-outline' },
       ];
     }
@@ -73,7 +78,11 @@ export class TabsPage {
       if (url.startsWith('/app/profile') || url.startsWith('/app/help')) {
         return 3;
       }
-      if (url.startsWith('/app/work-notifications')) {
+      if (
+        url.startsWith('/app/housekeeping-history') ||
+        url.startsWith('/app/work-notifications') ||
+        url.startsWith('/app/waiter-reservations')
+      ) {
         return 2;
       }
       if (

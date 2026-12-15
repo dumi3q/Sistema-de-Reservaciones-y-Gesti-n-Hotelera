@@ -7,15 +7,29 @@
       {{ ((session.active() ? session.name() : demo.profile().name)[0] || 'H').toUpperCase() }}
     </div>
     <h1>Hola, {{ session.active() ? session.name() : demo.profile().name }}.</h1>
-    @if (session.active()) { <ion-badge color="success">Sesión de muestra · {{ session.roleLabel() }}</ion-badge> }
-    @else {
+    @if (session.active()) {
+    <ion-badge color="success"
+      >{{ session.demoMode() ? 'Recorrido de muestra' : 'Sesión activa' }} · {{ session.roleLabel() }}</ion-badge
+    >
+    } @else {
     <p>Exploras como invitado.</p>
     } @if (session.staff()) {
     <ion-list inset>
       <ion-item [routerLink]="session.home()" detail
         ><ion-label>Mi turno de {{ session.roleLabel().toLowerCase() }}</ion-label></ion-item
       >
-      <ion-item routerLink="/app/work-notifications" detail><ion-label>Avisos del turno</ion-label></ion-item>
+      @if (session.role() === 'mesero' && !session.demoMode()) {
+      <ion-item routerLink="/app/waiter-reservations" detail><ion-label>Agenda del restaurante</ion-label></ion-item>
+      } @else {
+      <ion-item routerLink="/app/housekeeping-history" detail><ion-label>Historial de servicios</ion-label></ion-item>
+      } @if (!session.demoMode()) {
+      <ion-item routerLink="/app/work-notifications" detail
+        ><ion-label
+          >Avisos del turno{{ notices.loaded() && notices.personal() ? ' · ' + notices.unread() + ' sin leer en la
+          última consulta' : '' }}</ion-label
+        ></ion-item
+      >
+      }
       <ion-item routerLink="/app/help" detail><ion-label>Ayuda y uso de la app</ion-label></ion-item>
     </ion-list>
     } @else {
@@ -25,15 +39,19 @@
       <ion-item routerLink="/app/cart" detail><ion-label>Carrito y pedidos</ion-label></ion-item>
       <ion-item routerLink="/app/requests" detail><ion-label>Solicitudes de servicio</ion-label></ion-item>
       <ion-item routerLink="/app/notifications" detail
-        ><ion-label>Notificaciones · {{ demo.unread() }} sin leer</ion-label></ion-item
+        ><ion-label
+          >Notificaciones · {{ notices.loaded() && !notices.personal() ? notices.unread() + ' sin leer en la última
+          consulta' : 'Consultar avisos' }}</ion-label
+        ></ion-item
       >
       <ion-item routerLink="/app/payments" detail><ion-label>Pagos registrados</ion-label></ion-item>
       <ion-item routerLink="/app/help" detail><ion-label>Ayuda y cómo usar la app</ion-label></ion-item>
       @if (!session.active()) {
       <ion-item routerLink="/login" detail><ion-label>Iniciar sesión o crear cuenta</ion-label></ion-item> }
     </ion-list>
+    @if (!auth.authenticated()) {
     <details>
-      <summary>Editar mis datos personales</summary>
+      <summary>Editar mis datos de muestra</summary>
       <p>Completa solo los datos que necesites para revisar el formulario.</p>
       <form (ngSubmit)="save()" novalidate>
         <ion-input
@@ -121,18 +139,19 @@
       </form>
     </details>
     <p class="feedback" role="status">{{ message() }}</p>
-    }
+    } } @if (auth.authenticated() && !session.demoMode()) { <app-account-profile /> }
     <ion-button expand="block" fill="outline" routerLink="/demo-access">Cambiar recorrido de muestra</ion-button>
     @if (session.active()) {
-    <ion-button expand="block" fill="clear" color="danger" (click)="logout()">Cerrar sesión de muestra</ion-button>
+    <ion-button expand="block" fill="clear" color="danger" (click)="logout()">Cerrar sesión</ion-button>
+    @if (session.demoMode()) {
     <details class="demo-controls">
       <summary>Probar estados de acceso</summary>
       <ion-button expand="block" fill="outline" (click)="expire()">Simular sesión vencida</ion-button>
       <ion-button expand="block" fill="outline" routerLink="/access-denied">Ver acceso denegado</ion-button>
     </details>
-    }
+    } }
     <p class="demo-note">
-      Datos de demostración en memoria. No uses información personal real para probar los formularios.
+      El acceso y el perfil están conectados a la API. Los demás módulos todavía muestran datos de demostración.
     </p>
   </main></ion-content
 >

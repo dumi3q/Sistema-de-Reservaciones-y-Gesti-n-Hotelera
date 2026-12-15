@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 import { provideRouter, Router, UrlTree } from '@angular/router';
@@ -14,7 +16,7 @@ describe('Recorridos de trabajo y sesión de muestra', () => {
   let hotel: HotelMobileService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     work = TestBed.inject(StaffOperationsService);
     session = TestBed.inject(MobileSessionService);
     hotel = TestBed.inject(HotelMobileService);

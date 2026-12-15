@@ -1,37 +1,19 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import {
-  IonBackButton,
-  IonButton,
-  IonButtons,
-  IonCard,
-  IonCardContent,
-  IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular';
 
-import { StaffOperationsService } from '../core/work/staff-operations.service';
+import { NotificacionesService } from '../core/notificaciones/notificaciones.service';
+import { NoticesViewComponent } from '../shared/notices-view/notices-view.component';
 
-/** Presenta avisos del rol de trabajo sin mezclar los datos personales del huésped. */
+/** Consulta avisos reales al activar la página conservada por la navegación de Ionic. */
 @Component({
   selector: 'app-work-notifications',
-  imports: [
-    RouterLink,
-    IonBackButton,
-    IonButton,
-    IonButtons,
-    IonCard,
-    IonCardContent,
-    IonContent,
-    IonHeader,
-    IonTitle,
-    IonToolbar,
-  ],
+  imports: [NoticesViewComponent],
   templateUrl: './work-notifications.page.html',
   styleUrl: './work-notifications.page.scss',
 })
 export class WorkNotificationsPage {
-  readonly work = inject(StaffOperationsService);
+  private readonly inbox = inject(NotificacionesService);
+  /** Refresca al entrar o volver del detalle; no usa mensajes locales de demostración. */
+  ionViewWillEnter(): void {
+    void this.inbox.refresh(true);
+  }
 }

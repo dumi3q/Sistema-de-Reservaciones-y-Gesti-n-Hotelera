@@ -17,14 +17,14 @@ public interface ISolicitudServicioLN
     Task<Respuesta<TSolicitudServicio>> AsignarAsync(int solicitudId, clsAsignacionSolicitud datos, int usuarioId);
 
     // Personal asignado (Solicitudes.Atender): solo sobre las suyas
-    Task<Respuesta<IEnumerable<TSolicitudServicio>>> ListarAsignadasAsync(int usuarioId);
-    Task<Respuesta<TSolicitudServicio>> IniciarAsync(int solicitudId, int usuarioId);
-    Task<Respuesta<TSolicitudServicio>> CompletarAsync(int solicitudId, string? comentario, int usuarioId);
+    Task<Respuesta<IEnumerable<TSolicitudServicio>>> ListarAsignadasAsync(int usuarioId, bool incluirCerradas = false);
+    Task<Respuesta<TSolicitudServicio>> IniciarAsync(int solicitudId, int usuarioId, string? versionEsperada = null);
+    Task<Respuesta<TSolicitudServicio>> CompletarAsync(int solicitudId, string? comentario, int usuarioId, string? versionEsperada = null);
 
     // Huésped (Solicitudes.Propias): solo con estadía activa en esa habitación
     Task<Respuesta<IEnumerable<TSolicitudServicio>>> ListarPropiasAsync(int usuarioId);
     Task<Respuesta<TSolicitudServicio>> CrearPropiaAsync(clsNuevaSolicitud datos, int usuarioId);
 
     // esPersonal = false: solo el que la pidió y solo si está Pendiente o Asignada
-    Task<Respuesta<TSolicitudServicio>> CancelarAsync(int solicitudId, string? motivo, int usuarioId, bool esPersonal);
+    Task<Respuesta<TSolicitudServicio>> CancelarAsync(int solicitudId, string? motivo, int usuarioId, bool esPersonal, string? versionEsperada = null);
 }

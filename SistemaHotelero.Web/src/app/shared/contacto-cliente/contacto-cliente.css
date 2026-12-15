@@ -1,0 +1,19 @@
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+}
+a {
+  color: #244b36;
+  background: #e8f1eb;
+  border: 1px solid #b7cbbb;
+  border-radius: 7px;
+  padding: 0.65rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a:focus-visible {
+  outline: 3px solid #9b7735;
+  outline-offset: 3px;
+}

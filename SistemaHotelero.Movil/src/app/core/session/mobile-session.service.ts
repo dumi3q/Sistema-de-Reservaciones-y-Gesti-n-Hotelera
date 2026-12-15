@@ -1,14 +1,51 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
 
+import { AuthSessionService } from '../auth/auth-session.service';
 import { HotelMobileService } from '../hotel-mobile.service';
 
-/** Roles disponibles únicamente para recorrer la maqueta, sin identidad ni permisos reales. */
+/** Recorridos móviles disponibles; la API mantiene la autorización de cada operación. */
 export type MobileRole = 'huesped' | 'mesero' | 'camarista';
 
-/** Presenta los estados de sesión sin guardar contraseñas, tokens ni acceder a una API. */
+/** Adapta la identidad de AuthSessionService a las pantallas móviles y separa los recorridos de muestra. */
 @Injectable({ providedIn: 'root' })
 export class MobileSessionService {
   private readonly hotel = inject(HotelMobileService);
+  private readonly auth = inject(AuthSessionService);
+  readonly demoMode = signal(false);
+
+  /** Sincroniza la identidad de la API sin convertir los roles de muestra en permisos reales. */
+  constructor() {
+    effect(() => {
+      this.auth.profile();
+      if (!this.demoMode()) this.useAccount();
+    });
+  }
+
+  /** Traduce los permisos del servidor al recorrido móvil disponible para ese trabajador. */
+  useAccount(): void {
+    this.demoMode.set(false);
+    const profile = this.auth.profile();
+    if (!profile) {
+      this.role.set(null);
+      this.name.set('Invitado');
+      this.state.set('guest');
+      return;
+    }
+    const role: MobileRole = this.auth.can('Pedidos.Gestionar')
+      ? 'mesero'
+      : this.auth.can('Solicitudes.Atender')
+        ? 'camarista'
+        : 'huesped';
+    this.role.set(role);
+    this.name.set(this.auth.fullName());
+    this.state.set('active');
+    this.hotel.profile.update((p) => ({
+      ...p,
+      name: this.auth.fullName(),
+      email: profile.emailContacto ?? profile.email,
+      phone: profile.telefono ?? '',
+    }));
+  }
   readonly state = signal<'guest' | 'active' | 'expired'>('guest');
   readonly role = signal<MobileRole | null>(null);
   readonly name = signal('Invitado');
@@ -27,6 +64,7 @@ export class MobileSessionService {
 
   /** Abre una sesión de muestra elegida explícitamente desde la presentación de roles. */
   enter(role: MobileRole, name?: string): void {
+    this.demoMode.set(true);
     if (role === 'huesped') {
       const guestName =
         name?.trim() || (this.hotel.profile().name === 'Invitado' ? 'Huésped de prueba' : this.hotel.profile().name);
@@ -52,5 +90,7 @@ export class MobileSessionService {
     this.name.set('Invitado');
     this.state.set('guest');
     this.hotel.resetSession();
+    this.demoMode.set(false);
+    void this.auth.logout();
   }
 }
