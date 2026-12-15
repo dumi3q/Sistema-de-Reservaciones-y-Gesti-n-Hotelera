@@ -15,6 +15,12 @@ namespace SistemaHotelero.API.Controllers;
 [Authorize]
 public class ClienteController(IClienteLN _clienteLN, HotelContext db, IAuthorizationService autorizacion) : ControllerBase
 {
+    /// <summary>Entrega el catálogo para formularios de recepción sin suponer identificadores fijos.</summary>
+    [Authorize(Policy = PermisosHospedaje.Clientes)]
+    [HttpGet("TiposDocumento")]
+    public async Task<IActionResult> TiposDocumento() =>
+        this.Responder(await _clienteLN.ListarTiposDocumentoAsync());
+
     // GET api/Cliente/Listar?texto=perez&activo=true
     [Authorize(Policy = PermisosHospedaje.Clientes)]
     [HttpGet("Listar")]

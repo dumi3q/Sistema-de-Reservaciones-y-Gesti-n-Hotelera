@@ -1,0 +1,117 @@
+.reception-toolbar,
+.reception-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.7rem;
+  margin-block: 1rem;
+}
+.reception-toolbar .field {
+  flex: 1 1 180px;
+}
+.reception-panel {
+  padding: 1.2rem;
+}
+.reception-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.reception-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.reception-table th,
+.reception-table td {
+  padding: 0.8rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.reception-summary {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.reception-summary span {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #edf3ee;
+}
+.reception-detail dl {
+  display: grid;
+  gap: 0.7rem;
+}
+.reception-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.reception-detail dd {
+  margin: 0;
+}
+.reception-detail li {
+  margin-bottom: 0.6rem;
+}
+.status-badge {
+  display: inline-block;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  color: #24442f;
+  background: #e3eee6;
+  white-space: nowrap;
+}
+.reception-pages {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+.active-tab {
+  background: #304b3d !important;
+  color: white !important;
+}
+@media (max-width: 1050px) {
+  .reception-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .reception-table th,
+  .reception-table td {
+    padding: 0.6rem 0.4rem;
+  }
+}
+
+.status-badge.pending {
+  background: #fff1cc;
+  color: #725319;
+}
+.status-badge.occupied {
+  background: #e5edf7;
+  color: #315780;
+}
+.status-badge.completed {
+  background: #eef0ef;
+  color: #48534b;
+}
+.status-badge.cancelled {
+  background: #ffe7e4;
+  color: #923b2e;
+}
+.reception-actions button {
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reception-actions button {
+    transition: none;
+  }
+}

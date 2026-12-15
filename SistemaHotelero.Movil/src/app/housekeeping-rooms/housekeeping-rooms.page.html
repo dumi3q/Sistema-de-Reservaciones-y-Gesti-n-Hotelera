@@ -1,58 +1,47 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/housekeeping" text="Volver" /></ion-buttons
-    ><ion-title>Habitaciones del turno</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" /></ion-buttons
+    ><ion-title>Habitaciones</ion-title
+    ><ion-buttons slot="end"
+      ><ion-button (click)="load()" [disabled]="state.loading() || state.busy()" aria-label="Actualizar información"
+        >Actualizar</ion-button
+      ></ion-buttons
+    ></ion-toolbar
   ></ion-header
-><ion-content
-  ><main class="page-pad">
-    <p class="eyebrow">SERVICIO DE HABITACIONES</p>
-    <h1>Tus habitaciones.</h1>
-    <p>Revisa si hay huéspedes y si puedes entrar. Abre una habitación para ver su tarea.</p>
-    <details class="room-filters">
-      <summary>
-        Filtrar · {{ building() === 'Todos' ? 'Todos los edificios' : 'Edificio ' + building() }} · {{ filter() }}
-      </summary>
-      <div class="two-fields">
-        <ion-select
-          label="Edificio"
-          labelPlacement="stacked"
-          [value]="building()"
-          (ionChange)="building.set($event.detail.value)"
-        >
-          @for (item of ['Todos','A','B','C','D']; track item) {
-          <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
-        >
-        <ion-select
-          label="Mostrar"
-          labelPlacement="stacked"
-          [value]="filter()"
-          (ionChange)="filter.set($event.detail.value)"
-        >
-          @for (item of ['Todas','Libre','Ocupada','No molestar']; track item) {
-          <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
-        >
-      </div>
-    </details>
-    <p role="status">{{ rooms().length }} habitaciones en esta vista.</p>
-    @for (room of rooms(); track room.id) {
+>
+<ion-content class="ion-padding"
+  ><main class="service-page" [attr.aria-busy]="state.loading() || state.busy()">
+    @if (state.message()) {
+    <p class="feedback" role="status">{{ state.message() }}</p>
+    } @if (state.error()) {
+    <div class="feedback error" role="alert">
+      {{ state.error() }}<ion-button expand="block" fill="outline" (click)="load()" [disabled]="state.busy()"
+        >Actualizar información</ion-button
+      >
+    </div>
+    } @if (state.loading()) { <app-view-state state="loading" title="Cargando servicios" /> } @else {
+    <h1>Habitaciones asignadas</h1>
+    <p>Habitaciones con tareas abiertas a tu nombre. Para actuar, abrí la tarea correspondiente.</p>
+    <ion-searchbar
+      aria-label="Buscar habitación o edificio"
+      placeholder="Habitación o edificio"
+      [value]="search()"
+      (ionInput)="search.set($event.detail.value || '')"
+    />
+    @for (item of rooms(); track item.habitacionId) {
     <ion-card
       ><ion-card-content
-        ><div class="between">
-          <h2>Habitación {{ room.room }}</h2>
-          <ion-badge [color]="room.privacy ? 'warning' : room.occupancy === 'Ocupada' ? 'primary' : 'medium'"
-            >{{ room.privacy ? 'No molestar' : room.occupancy === 'Libre' ? 'Sin huéspedes' : 'Con huéspedes'
-            }}</ion-badge
-          >
-        </div>
-        <p>{{ room.roomStatus }} · {{ room.type }}</p>
-        <p>Tarea: {{ room.status }}</p>
-        <ion-button expand="block" fill="outline" [routerLink]="['/app/housekeeping/tasks',room.id]"
-          >Ver tarea de esta habitación</ion-button
-        ></ion-card-content
-      ></ion-card
+        ><h2>{{ item.habitacion }} · {{ item.edificio }}</h2>
+        <ion-badge>{{ state.roomNames[item.estadoHabitacion] }}</ion-badge>
+        <p>
+          {{ item.ocupada ? 'Tiene una estadía activa. Coordiná la entrada con el huésped y recepción.' : 'Sin estadía
+          activa. Verificá con recepción antes de entrar.' }}
+        </p>
+        <ion-button expand="block" fill="outline" routerLink="/app/housekeeping">Ver mis tareas</ion-button>
+      </ion-card-content></ion-card
     >
-    } @empty {
-    <p>No hay habitaciones con esa selección.</p>
-    <ion-button fill="outline" (click)="building.set('Todos'); filter.set('Todas')">Mostrar todas</ion-button> }
+    } @empty { @if (!state.error()) {
+    <p>No hay habitaciones asignadas con trabajos abiertos.</p>
+    } } }
   </main></ion-content
 >

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -19,6 +19,8 @@ namespace SistemaHotelero.API.Controllers;
 
 [Route("api/[controller]")]
 
+/// <summary>Gestiona roles y asignaciones de permisos; las escrituras requieren un administrador activo en SQL.</summary>
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class RolesController : ControllerBase
 
 {
@@ -38,6 +40,9 @@ public class RolesController : ControllerBase
     public async Task<IActionResult> Listar(CancellationToken cancellationToken)
 
     {
+
+        var rechazo = await VerificarAdministradorAsync(cancellationToken);
+        if (rechazo is not null) return rechazo;
 
         var roles = await _contexto.Roles
 
@@ -177,6 +182,9 @@ public class RolesController : ControllerBase
 
             if (rol is null)
                 return NotFound(new { mensaje = "No se encontró el rol." });
+
+            if (rol.Nombre.Equals("Administrador", StringComparison.OrdinalIgnoreCase))
+                return Conflict(new { mensaje = "Los permisos del rol Administrador están protegidos." });
 
             var permisoIds = solicitud.PermisoIds.Distinct().ToArray();
             var permisos = await _contexto.Permisos

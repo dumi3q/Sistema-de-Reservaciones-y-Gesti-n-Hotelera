@@ -1,114 +1,221 @@
-<section class="page" aria-labelledby="guest-title" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="clients-title">
   <header class="page-heading">
     <div>
       <p class="eyebrow">RECEPCIÓN</p>
-      <h1 id="guest-title">Huéspedes</h1>
-      <p>Consulta las reservaciones y el historial de estadías por huésped.</p>
+      <h1 id="clients-title">Clientes y huéspedes</h1>
+      <p>Fichas de contacto, identificación e historial de reservas del hotel.</p>
     </div>
-    <a class="action secondary" routerLink="/explorar/estadias">Ver estadías</a>
+    <button class="action primary" [disabled]="saving()" (click)="edit()">Nuevo cliente</button>
   </header>
-
-  <p class="demo-note-inline">Directorio de prueba generado a partir de las reservaciones.</p>
-
-  <div class="guest-layout" [class.has-selection]="!loading() && selected()">
-    <section class="reception-panel directory" aria-labelledby="directory-title">
-      <div class="panel-header">
-        <h2 id="directory-title">Directorio</h2>
+  @if (error()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+    <button class="action secondary" [disabled]="loading()" (click)="load()">
+      Volver a consultar
+    </button>
+  }
+  @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+  }
+  @if (loading()) {
+    <app-skeleton [height]="200" />
+  } @else {
+    <div class="reception-grid">
+      <aside class="reception-panel">
+        <h2>Directorio</h2>
         <label class="field"
-          >Buscar huésped
-          <input
-            #search
-            type="search"
-            placeholder="Nombre, habitación o código"
-            [value]="query()"
-            (input)="query.set(search.value)"
+          >Buscar cliente<input
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+            placeholder="Nombre, documento o contacto" /></label
+        ><label
+          ><input
+            type="checkbox"
+            [ngModel]="showInactive()"
+            (ngModelChange)="showInactive.set($event)"
           />
-        </label>
-        <p class="count" role="status">
-          {{ loading() ? 'Cargando huéspedes…' : filtered().length + ' huéspedes' }}
-        </p>
-      </div>
-      <div class="guest-list" tabindex="0" role="region" aria-label="Resultados del directorio">
-        @if (loading()) {
-          <div class="loading-rows">
-            @for (row of [1, 2, 3, 4, 5]; track row) {
-              <app-skeleton [height]="46" />
-            }
-          </div>
-        } @else {
-          @for (guest of filtered(); track guest.id) {
+          Mostrar también inactivos</label
+        >
+        <div class="client-list">
+          @for (client of filtered(); track client.id) {
             <button
-              class="guest-row"
-              type="button"
-              [attr.aria-pressed]="selectedId() === guest.id"
-              (click)="selectGuest(guest.id)"
+              class="client-card"
+              [class.selected]="selected()?.id === client.id"
+              [attr.aria-pressed]="selected()?.id === client.id"
+              [disabled]="saving()"
+              (click)="select(client)"
             >
-              <span
-                ><strong>{{ guest.name }}</strong
-                ><small
-                  >{{ guest.reservations.length }}
-                  {{ guest.reservations.length === 1 ? 'reserva' : 'reservas' }}</small
-                ></span
-              >
-              <span aria-hidden="true">→</span>
+              <strong>{{ client.nombres }} {{ client.apellidos }}</strong
+              ><span>{{ client.numeroDocumento ?? 'Sin documento registrado' }}</span
+              ><small>{{ client.activo ? 'Activo' : 'Inactivo' }}</small>
             </button>
           } @empty {
-            <div class="empty">
-              No encontramos huéspedes con esa búsqueda.
+            <p>No hay clientes con esta búsqueda.</p>
+          }
+        </div>
+      </aside>
+      <article class="reception-panel">
+        @if (editing()) {
+          <h2>{{ draft.id ? 'Editar ficha de cliente' : 'Crear ficha de cliente' }}</h2>
+          <p>La ficha no crea una cuenta de acceso ni una contraseña.</p>
+          <form #clientForm="ngForm" class="client-form" (ngSubmit)="save()">
+            <label class="field"
+              >Nombres<input
+                name="names"
+                required
+                maxlength="100"
+                [(ngModel)]="draft.nombres" /></label
+            ><label class="field"
+              >Apellidos<input
+                name="surnames"
+                required
+                maxlength="100"
+                [(ngModel)]="draft.apellidos"
+            /></label>
+            <label class="field"
+              >Tipo de documento<select
+                aria-label="Tipo de documento"
+                name="documentType"
+                [(ngModel)]="draft.tipoDocumentoId"
+              >
+                <option [ngValue]="null">Sin documento</option>
+                @for (type of types(); track type.id) {
+                  <option [ngValue]="type.id">{{ type.nombre }}</option>
+                }
+              </select></label
+            ><label class="field"
+              >Número de documento<input
+                name="document"
+                maxlength="30"
+                [(ngModel)]="draft.numeroDocumento"
+            /></label>
+            <label class="field"
+              >Correo de contacto<input
+                name="email"
+                type="email"
+                email
+                maxlength="150"
+                [(ngModel)]="draft.emailContacto" /></label
+            ><label class="field"
+              >Teléfono<input name="phone" type="tel" maxlength="30" [(ngModel)]="draft.telefono"
+            /></label>
+            <label class="field"
+              >Nacionalidad<input
+                name="nationality"
+                maxlength="60"
+                [(ngModel)]="draft.nacionalidad" /></label
+            ><label class="field"
+              >Fecha de nacimiento<input
+                name="birthDate"
+                type="date"
+                [max]="today"
+                [(ngModel)]="draft.fechaNacimiento"
+            /></label>
+            <label class="field"
+              >Descuento del cliente (%)<input
+                name="discount"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                required
+                [(ngModel)]="draft.porcentajeDescuento"
+            /></label>
+            <label class="field full"
+              >Preferencias<textarea
+                name="preferences"
+                maxlength="500"
+                [(ngModel)]="draft.preferencias"
+              ></textarea>
+            </label>
+            <div class="actions full">
               <button
+                class="action primary"
+                type="submit"
+                [disabled]="saving() || clientForm.invalid"
+              >
+                {{ saving() ? 'Guardando…' : 'Guardar ficha' }}</button
+              ><button
                 class="action secondary"
                 type="button"
-                (click)="query.set(''); search.focus()"
+                [disabled]="saving()"
+                (click)="editing.set(false)"
               >
-                Limpiar búsqueda
+                Descartar cambios
               </button>
             </div>
+          </form>
+        } @else if (selected(); as client) {
+          <h2>{{ client.nombres }} {{ client.apellidos }}</h2>
+          <p>
+            {{ client.activo ? 'Cliente activo' : 'Cliente inactivo' }} ·
+            {{ client.tipoDocumentoNombre ?? 'Sin tipo de documento' }} {{ client.numeroDocumento }}
+          </p>
+          <app-contacto-cliente [phone]="client.telefono" [email]="client.emailContacto" />
+          <p>
+            Descuento: {{ client.porcentajeDescuento }}% · Registro
+            {{ client.fechaRegistroUtc | date: 'dd/MM/yyyy' }}
+          </p>
+          @if (client.preferencias) {
+            <p>Preferencias: {{ client.preferencias }}</p>
           }
-        }
-      </div>
-    </section>
-
-    <section class="reception-panel profile" aria-labelledby="profile-title">
-      @if (loading()) {
-        <div class="loading-rows">
-          <app-skeleton [height]="42" />
-          <app-skeleton [height]="64" />
-          <app-skeleton [height]="64" />
-        </div>
-      } @else if (selected(); as guest) {
-        <div class="panel-header">
-          <h2 #profileHeading id="profile-title" tabindex="-1">{{ guest.name }}</h2>
-          <app-contacto-huesped [guestId]="guest.id" />
-          <p class="count">Historial de reservaciones</p>
-          <button class="action secondary back" type="button" (click)="closeProfile()">
-            Volver al directorio
-          </button>
-        </div>
-        @for (item of guest.reservations; track item.id) {
-          <article class="record history-record">
-            <div>
-              <strong>{{ item.roomId }}</strong
-              ><small>{{ item.id }}</small>
-            </div>
-            <div>
-              <small>Fechas</small>{{ item.start | date: 'dd/MM/yyyy' : 'UTC' }} –
-              {{ item.end | date: 'dd/MM/yyyy' : 'UTC' }}
-            </div>
-            <span class="badge" [attr.data-status]="item.status">{{ item.status }}</span>
-            <a
+          <div class="actions">
+            <button class="action primary" (click)="edit(client)">Editar ficha</button
+            ><a
               class="action secondary"
-              routerLink="/explorar/reservaciones"
-              [queryParams]="{ buscar: item.id }"
-              >Ver reserva</a
-            >
-          </article>
+              routerLink="/explorar/reservaciones/nueva"
+              [queryParams]="{ cliente: client.id }"
+              >Crear reserva</a
+            ><button class="action secondary" (click)="togglePending.set(true)">
+              {{ client.activo ? 'Desactivar cliente' : 'Reactivar cliente' }}
+            </button>
+          </div>
+          @if (togglePending()) {
+            <section>
+              <h3>Confirmar cambio de estado</h3>
+              <p>
+                El historial se conserva. Los clientes con reservas activas no se pueden desactivar.
+              </p>
+              <div class="actions">
+                <button
+                  class="action secondary"
+                  [disabled]="saving()"
+                  (click)="togglePending.set(false)"
+                >
+                  Volver</button
+                ><button class="action primary" [disabled]="saving()" (click)="toggle()">
+                  Confirmar cambio
+                </button>
+              </div>
+            </section>
+          }
+          <h3>Historial de reservas</h3>
+          @if (detailLoading()) {
+            <app-skeleton [height]="100" />
+          }
+          @for (booking of bookings(); track booking.id) {
+            <div class="history-row">
+              <strong>{{ booking.codigo }}</strong> · {{ status(booking.estado) }}
+              <p>
+                {{ booking.fechaInicio | date: 'dd/MM/yyyy' : 'UTC' }} —
+                {{ booking.fechaFin | date: 'dd/MM/yyyy' : 'UTC' }}
+              </p>
+              <a
+                class="action secondary"
+                routerLink="/explorar/reservaciones"
+                [queryParams]="{ reserva: booking.id }"
+                >Ver reserva</a
+              >
+            </div>
+          } @empty {
+            @if (!detailLoading()) {
+              <p>Este cliente aún no tiene reservas.</p>
+            }
+          }
+        } @else {
+          <h2>Selecciona un cliente</h2>
+          <p>Abre una ficha del directorio o crea una nueva para atender una reserva.</p>
         }
-      } @else {
-        <div class="panel-header">
-          <h2 id="profile-title">Ficha del huésped</h2>
-          <p class="count">Selecciona una persona del directorio para ver su historial.</p>
-        </div>
-      }
-    </section>
-  </div>
+      </article>
+    </div>
+  }
 </section>

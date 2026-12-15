@@ -11,8 +11,8 @@
     <p><a routerLink="/explorar/reservaciones">← Volver a reservaciones</a></p>
   }
   <div class="demo-note-inline">
-    <span>✧</span> Vista de prueba · 4 edificios, 6 pisos y 96 habitaciones. Disponibilidad e
-    imágenes de ejemplo.
+    <span>✧</span> Catálogo y disponibilidad consultados en el hotel. El precio final se calcula al
+    revisar la reserva.
   </div>
   <form class="search-panel" [formGroup]="filterForm" (ngSubmit)="search()">
     <label>Entrada<input type="date" formControlName="start" required /></label
@@ -29,9 +29,17 @@
       Consultar disponibilidad <span aria-hidden="true">↗</span>
     </button>
   </form>
+  @if (pending()) {
+    <p class="notice" role="status">
+      Cambiaste los filtros. Consulta de nuevo para actualizar las habitaciones y los precios.
+    </p>
+  }
   <div class="availability-feedback" [class.no-availability]="searched() && !totalAvailable()">
     @if (error()) {
       <p role="alert">{{ error() }}</p>
+      <button class="button-primary" type="button" [disabled]="loading()" (click)="ngOnInit()">
+        Volver a cargar
+      </button>
     } @else {
       <p role="status">
         @if (loading()) {
@@ -66,11 +74,11 @@
   </div>
   <div class="building-grid">
     @if (loading()) {
-      @for (item of buildings; track item.code) {
+      @for (item of buildings(); track item.code) {
         <app-skeleton [height]="72" />
       }
     } @else {
-      @for (item of buildings; track item.code) {
+      @for (item of buildings(); track item.code) {
         <button
           class="building-card"
           [class.selected]="building() === item.code"
@@ -91,7 +99,7 @@
     <span class="section-meta">{{ currentBuilding().name }}</span>
   </div>
   <div class="floor-grid">
-    @for (level of floors; track level) {
+    @for (level of floors(); track level) {
       <button
         class="floor-button"
         [class.selected]="floor() === level"
@@ -125,7 +133,7 @@
     <section class="rooms-panel" aria-label="Habitaciones del piso seleccionado">
       <div class="room-panel-heading">
         <span>PLANO DEL PISO {{ floor().toString().padStart(2, '0') }}</span
-        ><span>{{ floorAvailable(floor()) }} de 4 disponibles</span>
+        ><span>{{ floorAvailable(floor()) }} de {{ floorRooms().length }} disponibles</span>
       </div>
       <div class="room-grid">
         @if (loading()) {
@@ -175,23 +183,21 @@
           </h3>
 
           <div class="room-facts">
-            <span>{{ room.area }} m²</span><span>{{ room.adults }} adultos</span
-            ><span>Hasta {{ room.children }} niños</span>
+            <span>{{ room.adults }} adultos</span><span>Hasta {{ room.children }} niños</span>
           </div>
           <div class="price-row">
             <div>
-              <strong>{{ demo.quoteRoomPrice(room, dates().start) | currency: 'USD' }}</strong
+              <strong>{{ room.price | currency: 'USD' }}</strong
               ><span> / noche</span>
             </div>
             <span>{{ nights() }} noches seleccionadas</span>
           </div>
           <div class="estimate">
-            <span>Hospedaje de referencia</span
-            ><b>{{ demo.quoteRoomPrice(room, dates().start) * nights() | currency: 'USD' }}</b>
+            <span>Hospedaje de referencia</span><b>{{ room.price * nights() | currency: 'USD' }}</b>
           </div>
           <p class="price-note">
-            Tarifa base de ejemplo. Impuestos, descuentos y disponibilidad final se validarán con la
-            API.
+            Importe estimado para estas fechas. El resumen mostrará el descuento y los impuestos
+            calculados por el hotel.
           </p>
           <button
             class="button-primary reserve-button"
@@ -215,7 +221,9 @@
                   (load)="showPhoto($event)"
                 />
               }
-              <span class="photo-label">FOTO DE REFERENCIA</span>
+              <span class="photo-label">{{
+                room.photosAreIllustrative ? 'REFERENCIA GENERADA CON IA' : 'FOTO DEL CATÁLOGO'
+              }}</span>
               @if (room.photos.length) {
                 <span class="photo-count">{{ photoIndex() + 1 }} / {{ room.photos.length }}</span>
               }

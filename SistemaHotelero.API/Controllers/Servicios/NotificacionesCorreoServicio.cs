@@ -1,177 +1,86 @@
 using System.Data;
-using System.Net;
-using System.Net.Mail;
 using Microsoft.EntityFrameworkCore;
 using SistemaHotelero.AccesoDatos.Contexto;
+using SistemaHotelero.Dominio.Contratos;
 using SistemaHotelero.Dominio.Entidades;
 using SistemaHotelero.Dominio.Enumeraciones;
+using SistemaHotelero.Dominio.InterfazLN;
 
 namespace SistemaHotelero.API.Controllers.Servicios;
 
-public sealed class NotificacionesCorreoServicio : BackgroundService
+/// <summary>Entrega avisos pendientes y adjunta la factura emitida; nunca regenera sus importes.</summary>
+public sealed class NotificacionesCorreoServicio(IServiceScopeFactory alcances, IConfiguration config,
+    ILogger<NotificacionesCorreoServicio> logger) : BackgroundService
 {
-    private const int MaximoIntentos = 3;
-    private static readonly TimeSpan Intervalo = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan LimiteEnvio = TimeSpan.FromSeconds(20);
-
-    private readonly IServiceScopeFactory _alcances;
-    private readonly IConfiguration _configuracion;
-    private readonly ILogger<NotificacionesCorreoServicio> _logger;
-
-    public NotificacionesCorreoServicio(
-        IServiceScopeFactory alcances,
-        IConfiguration configuracion,
-        ILogger<NotificacionesCorreoServicio> logger)
-    {
-        _alcances = alcances;
-        _configuracion = configuracion;
-        _logger = logger;
-    }
-
+    /// <summary>Procesa la cola en segundo plano sin detener la API por un fallo temporal de correo.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var correo = _configuracion.GetSection("Correo");
-        if (!correo.GetValue("Activo", false))
-            return;
-
-        var servidor = correo["Servidor"]?.Trim();
-        var puerto = correo.GetValue("Puerto", 587);
-        var usuario = correo["Usuario"];
-        var contrasena = correo["Contrasena"];
-
-        if (string.IsNullOrWhiteSpace(servidor) || puerto is < 1 or > 65535
-            || !MailAddress.TryCreate(correo["Remitente"], out var remitente)
-            || string.IsNullOrWhiteSpace(usuario) != string.IsNullOrWhiteSpace(contrasena))
+        if (!config.GetValue("Correo:Activo", false)) return;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(20));
+        do
         {
-            _logger.LogWarning("Revisá la configuración SMTP de la sección Correo.");
-            return;
-        }
-
-        using var temporizador = new PeriodicTimer(Intervalo);
-
-        try
-        {
-            do
-            {
-                try
-                {
-                    await ProcesarPendienteAsync(
-                        servidor, puerto, remitente, usuario, contrasena, stoppingToken);
-                }
-                catch (Exception error) when (!stoppingToken.IsCancellationRequested)
-                {
-                    _logger.LogError("Error al procesar la cola de correo: {TipoError}.",
-                        error.GetType().Name);
-                }
-            }
-            while (await temporizador.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    private async Task ProcesarPendienteAsync(
-        string servidor,
-        int puerto,
-        MailAddress remitente,
-        string? usuario,
-        string? contrasena,
-        CancellationToken cancellationToken)
-    {
-        await using var alcance = _alcances.CreateAsyncScope();
-        var contexto = alcance.ServiceProvider.GetRequiredService<HotelContext>();
-
-        await using var transaccion = await contexto.Database
-            .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-
-        // Mantiene el bloqueo del aviso mientras se envía, incluso con varias instancias de la API.
-        var aviso = await contexto.NotificacionesCorreos
-            .FromSqlRaw("SELECT * FROM dbo.NotificacionesCorreo WITH (UPDLOCK, ROWLOCK)")
-            .Include(item => item.Reservacion)
-            .Include(item => item.Factura)
-            .Where(item => item.Estado == (byte)EstadoCorreo.Pendiente
-                && item.Intentos < MaximoIntentos)
-            .OrderBy(item => item.Intentos)
-            .ThenBy(item => item.FechaCreacionUtc)
-            .ThenBy(item => item.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (aviso is null)
-            return;
-
-        aviso.Intentos++;
-
-        if (!MailAddress.TryCreate(aviso.Destinatario, out var destinatario))
-        {
-            aviso.Estado = (byte)EstadoCorreo.Fallido;
-            aviso.UltimoError = "La dirección del destinatario no es válida.";
-        }
-        else
-        {
-            var (asunto, cuerpo) = CrearContenido(aviso);
-
-            using var mensaje = new MailMessage(remitente, destinatario)
-            {
-                Subject = asunto,
-                Body = cuerpo,
-                IsBodyHtml = false
-            };
-
-            using var smtp = new SmtpClient(servidor, puerto)
-            {
-                EnableSsl = true,
-                UseDefaultCredentials = false
-            };
-
-            if (!string.IsNullOrWhiteSpace(usuario))
-                smtp.Credentials = new NetworkCredential(usuario, contrasena);
-
-            using var limite = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limite.CancelAfter(LimiteEnvio);
-
             try
             {
-                await smtp.SendMailAsync(mensaje, limite.Token);
-                aviso.Estado = (byte)EstadoCorreo.Enviado;
-                aviso.FechaEnvioUtc = DateTime.UtcNow;
-                aviso.UltimoError = null;
+                // Un lote corto evita que una factura espere detrás de varios avisos de reserva.
+                for (var i = 0; i < 10 && !stoppingToken.IsCancellationRequested; i++)
+                    if (!await ProcesarAsync(stoppingToken)) break;
             }
-            catch (Exception error) when (
-                !cancellationToken.IsCancellationRequested &&
-                error is SmtpException or OperationCanceledException)
-            {
-                aviso.Estado = aviso.Intentos >= MaximoIntentos
-                    ? (byte)EstadoCorreo.Fallido
-                    : (byte)EstadoCorreo.Pendiente;
-
-                aviso.UltimoError = error is SmtpException smtpError
-                    ? $"Error SMTP ({smtpError.StatusCode})."
-                    : "Se agotó el tiempo de espera del envío.";
-            }
-        }
-
-        await contexto.SaveChangesAsync(cancellationToken);
-        await transaccion.CommitAsync(cancellationToken);
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "No se pudo procesar la cola de correos del hotel."); }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private static (string Asunto, string Cuerpo) CrearContenido(NotificacionesCorreo aviso)
+    /// <summary>Bloquea el aviso durante su entrega para que dos instancias no lo envíen al mismo tiempo.</summary>
+    private async Task<bool> ProcesarAsync(CancellationToken ct)
     {
-        var codigo = aviso.Reservacion?.Codigo ?? aviso.ReservacionId?.ToString();
-        var numeroFactura = aviso.Factura?.Numero ?? aviso.FacturaId?.ToString();
-
-        return (TipoNotificacionCorreo)aviso.Tipo switch
+        await using var scope = alcances.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HotelContext>();
+        var correo = scope.ServiceProvider.GetRequiredService<ICorreoTransaccional>();
+        if (!correo.Disponible) return false;
+        var desde = config.GetValue<DateTime?>("Correo:EnviarDesdeUtc");
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var aviso = await db.NotificacionesCorreos
+            .FromSqlRaw("SELECT * FROM dbo.NotificacionesCorreo WITH (UPDLOCK, ROWLOCK)")
+            .Include(a => a.Reservacion).Include(a => a.Factura).ThenInclude(f => f!.DetalleFacturas)
+            .Where(a => a.Estado == (byte)EstadoCorreo.Pendiente && a.Intentos < 3
+                && (desde == null || a.FechaCreacionUtc >= desde))
+            .OrderBy(a => a.Intentos).ThenBy(a => a.FechaCreacionUtc).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
+        if (aviso is null) return false;
+        aviso.Intentos++;
+        var (asunto, cuerpo) = Contenido(aviso);
+        byte[]? pdf = null;
+        if (aviso.Tipo == (byte)TipoNotificacionCorreo.FacturaPagada)
         {
-            TipoNotificacionCorreo.ReservaConfirmada => (
-                "Reservación confirmada",
-                $"Tu reservación {codigo} fue confirmada."),
-            TipoNotificacionCorreo.Cancelacion => (
-                "Reservación cancelada",
-                $"Tu reservación {codigo} fue cancelada."),
-            TipoNotificacionCorreo.FacturaPagada => (
-                "Factura del hotel",
-                $"La factura {numeroFactura} ya está disponible."),
-            _ => ("Notificación del hotel", "Tenés una actualización en el sistema del hotel.")
-        };
+            if (aviso.Factura is null || aviso.Factura.Estado != 1)
+            {
+                aviso.Estado = (byte)EstadoCorreo.Fallido;
+                aviso.UltimoError = "La factura ya no está disponible para envío.";
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return true;
+            }
+            pdf = scope.ServiceProvider.GetRequiredService<IGeneradorFacturaPdf>().Generar(aviso.Factura);
+        }
+        var enviado = await correo.EnviarAsync(new MensajeCorreo(aviso.Destinatario, asunto, cuerpo,
+            pdf, pdf is null ? null : "Factura-" + aviso.Factura!.Numero + ".pdf"), ct);
+        aviso.Estado = enviado ? (byte)EstadoCorreo.Enviado
+            : aviso.Intentos >= 3 ? (byte)EstadoCorreo.Fallido : (byte)EstadoCorreo.Pendiente;
+        aviso.FechaEnvioUtc = enviado ? DateTime.UtcNow : null;
+        aviso.UltimoError = enviado ? null : "No se pudo entregar el mensaje; revisá la configuración de correo.";
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
     }
+
+    /// <summary>Prepara contenido legible sin incorporar contraseñas, códigos de habitación o datos de tarjeta.</summary>
+    private static (string Asunto, string Cuerpo) Contenido(NotificacionesCorreo aviso) => (TipoNotificacionCorreo)aviso.Tipo switch
+    {
+        TipoNotificacionCorreo.ReservaConfirmada => ("Reservación confirmada en HotelHub",
+            $"Tu reservación {aviso.Reservacion?.Codigo ?? aviso.ReservacionId?.ToString()} fue confirmada. Gracias por elegirnos."),
+        TipoNotificacionCorreo.Cancelacion => ("Reservación cancelada en HotelHub",
+            $"La reservación {aviso.Reservacion?.Codigo ?? aviso.ReservacionId?.ToString()} fue cancelada. Contactá al hotel si necesitás ayuda."),
+        TipoNotificacionCorreo.FacturaPagada => ("Tu factura de HotelHub",
+            $"Adjuntamos la factura {aviso.Factura?.Numero} en PDF. Gracias por tu visita."),
+        _ => ("Actualización de HotelHub", "Hay una actualización disponible en tu cuenta.")
+    };
 }

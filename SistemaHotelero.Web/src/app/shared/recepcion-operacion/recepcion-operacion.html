@@ -1,0 +1,105 @@
+@if (state.access(); as access) {
+  <section class="access-result" aria-labelledby="access-title">
+    <h2 id="access-title">Check-in registrado · {{ access.codigo }}</h2>
+    <p>
+      Entrega estos códigos al huésped. Solo se devuelven al registrar el ingreso y se retirarán al
+      cerrar este aviso.
+    </p>
+    <button
+      class="reception-button"
+      [attr.aria-pressed]="revealed()"
+      (click)="revealed.set(!revealed())"
+    >
+      {{ revealed() ? 'Ocultar códigos' : 'Mostrar códigos de acceso' }}
+    </button>
+    @for (entry of access.accesos; track entry.estadiaId) {
+      <label class="access-entry"
+        ><strong>Habitación {{ entry.habitacion }}</strong
+        ><input
+          readonly
+          autocomplete="off"
+          [type]="revealed() ? 'text' : 'password'"
+          [value]="entry.codigoAcceso"
+          [attr.aria-label]="'Código de acceso de habitación ' + entry.habitacion"
+        /><span>Vence: {{ entry.expiraUtc | date: 'dd/MM/yyyy HH:mm' }}</span></label
+      >
+    }
+    <button class="reception-button primary" (click)="state.dismissAccess()">
+      Ya entregué los accesos; cerrar aviso
+    </button>
+  </section>
+}
+<dialog #dialog aria-labelledby="operation-title" (cancel)="cancel($event)">
+  @if (state.pending(); as pending) {
+    <form (ngSubmit)="state.perform(reason)">
+      <h2 id="operation-title">{{ labels[pending.kind] }}</h2>
+      <p>
+        <strong>{{ pending.booking.codigo }}</strong> · {{ pending.booking.clienteNombre }}
+      </p>
+      <p>
+        {{ pending.booking.fechaInicio | date: 'dd/MM/yyyy' : 'UTC' }} —
+        {{ pending.booking.fechaFin | date: 'dd/MM/yyyy' : 'UTC' }}
+      </p>
+      @if (pending.kind === 'checkIn') {
+        <p>
+          Se crearán las estadías, los cargos de hospedaje y los accesos. Las habitaciones deben
+          estar listas y la reserva confirmada.
+        </p>
+      }
+      @if (pending.kind === 'checkOut') {
+        <p>
+          La cuenta debe estar saldada. El servidor revisará cargos y posible salida tardía,
+          revocará accesos y dejará las habitaciones en limpieza.
+        </p>
+        <p>Saldo consultado: {{ pending.booking.saldo ?? 0 | currency: 'USD' }}.</p>
+      }
+      @if (pending.kind === 'confirm') {
+        <p>El hotel comprobará que el anticipo esté cubierto y el plazo siga vigente.</p>
+      }
+      @if (pending.kind === 'cancel') {
+        <label
+          >Motivo de cancelación<textarea
+            name="reason"
+            maxlength="500"
+            required
+            [(ngModel)]="reason"
+          ></textarea>
+        </label>
+        <p>
+          Si hay dinero registrado, la cancelación no realiza una devolución bancaria. Revisa los
+          movimientos en caja.
+        </p>
+      }
+      @if (state.error()) {
+        <p class="operation-error" role="alert">{{ state.error() }}</p>
+      }
+      @if (pending.booking.cuentaId && !state.busy()) {
+        <p>
+          <a
+            routerLink="/explorar/caja"
+            [queryParams]="{ cuenta: pending.booking.cuentaId }"
+            (click)="cancel()"
+            >Consultar cuenta en caja</a
+          >
+        </p>
+      }
+      <div class="operation-actions">
+        <button
+          class="reception-button"
+          type="button"
+          autofocus
+          [disabled]="state.busy()"
+          (click)="cancel()"
+        >
+          Volver</button
+        ><button
+          class="reception-button primary"
+          type="submit"
+          [disabled]="state.busy() || (pending.kind === 'cancel' && !reason.trim())"
+        >
+          {{ state.busy() ? 'Procesando…' : labels[pending.kind] }}
+        </button>
+      </div>
+    </form>
+  }
+</dialog>

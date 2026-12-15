@@ -34,6 +34,13 @@ public class CajaController(HotelContext contexto) : ControllerBase
                 cuenta.Id,
                 cuenta.ClienteId,
                 cuenta.Tipo,
+                cuenta.Estado,
+                cuenta.ReservacionId,
+                reservaCodigo = cuenta.Reservacion == null ? null : cuenta.Reservacion.Codigo,
+                reservaEstado = cuenta.Reservacion == null ? (byte?)null : cuenta.Reservacion.Estado,
+                anticipoRequerido = cuenta.Reservacion == null ? 0m : cuenta.Reservacion.AnticipoRequerido,
+                reservaTotal = cuenta.Reservacion == null ? (decimal?)null : cuenta.Reservacion.Total,
+                fechaLimiteUtc = cuenta.Reservacion == null ? null : cuenta.Reservacion.FechaExpiracionPendienteUtc,
                 huesped = cuenta.Cliente.Persona.Nombres + " " + cuenta.Cliente.Persona.Apellidos,
                 totalCargos = cuenta.CargosCuenta.Sum(cargo => (decimal?)cargo.Total) ?? 0m,
                 totalPagos = cuenta.Pagos.Where(pago => pago.Estado == (byte)EstadoPago.Aplicado)

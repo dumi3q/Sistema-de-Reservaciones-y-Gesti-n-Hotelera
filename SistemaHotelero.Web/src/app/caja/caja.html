@@ -1,244 +1,254 @@
-<section class="page" aria-labelledby="cash-title" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="cash-title">
   <header class="page-heading">
     <div>
       <p class="eyebrow">OPERACIÓN DEL HOTEL</p>
-      <h1 id="cash-title">Caja</h1>
-      <p>Consulta cargos, registra cobros y revisa comprobantes.</p>
+      <h1 id="cash-title">Caja y pagos</h1>
+      <p>Registra pagos que el hotel ya recibió. Esta pantalla no procesa cobros bancarios.</p>
     </div>
-    <a class="action secondary" routerLink="/explorar/estadias">Ver estadías</a>
+    <a class="action secondary" routerLink="/explorar/caja/facturas">Consultar facturas</a>
   </header>
-  <p class="demo-note-inline">
-    Importes de prueba en USD. Los comprobantes son internos y los cambios se reinician al recargar.
-  </p>
-  <div class="cash-tabs" role="group" aria-label="Vista de Caja">
+  <div class="cash-actions no-print" role="group" aria-label="Secciones de caja">
     <button
       class="action"
       [class.primary]="tab() === 'cuentas'"
       [class.secondary]="tab() !== 'cuentas'"
-      type="button"
       [attr.aria-pressed]="tab() === 'cuentas'"
-      (click)="setTab('cuentas')"
+      (click)="tab.set('cuentas'); receipt.set(null)"
     >
-      Cuentas
-      @if (!loading()) {
-        ({{ accounts().length }})
-      }
+      Cuentas abiertas
     </button>
     <button
       class="action"
       [class.primary]="tab() === 'comprobantes'"
       [class.secondary]="tab() !== 'comprobantes'"
-      type="button"
       [attr.aria-pressed]="tab() === 'comprobantes'"
-      (click)="setTab('comprobantes')"
+      (click)="tab.set('comprobantes'); receipt.set(null)"
     >
-      Comprobantes
-      @if (!loading()) {
-        ({{ receipts().length }})
-      }
+      Comprobantes recientes
     </button>
   </div>
-  <p class="notice operation-message" role="status">{{ message() }}</p>
-
-  <div class="work-grid">
-    <section class="reception-panel work-pane" aria-label="Listado de Caja">
-      <div class="work-heading">
-        @if (tab() === 'cuentas') {
-          <label class="field"
-            >Buscar cuenta
-            <input
-              #search
-              type="search"
-              placeholder="Mesa, habitación o huésped"
-              [value]="query()"
-              (input)="query.set(search.value)"
-            />
-          </label>
-        } @else {
-          <h2>Comprobantes emitidos</h2>
+  @if (error()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p class="notice" role="status">{{ message() }}</p>
+  }
+  @if (!auth.administrator()) {
+    <p>La cuenta actual no tiene acceso a caja. Solicita acceso a administración.</p>
+  } @else if (loading()) {
+    <app-skeleton [height]="200" />
+  } @else {
+    @if (tab() === 'comprobantes') {
+      <article class="reception-panel cash-panel">
+        <h2>Últimos 100 movimientos</h2>
+        @for (payment of data()?.pagos ?? []; track payment.id) {
+          <div class="payment-row">
+            <p>
+              Cuenta {{ payment.cuentaId }} ·
+              {{ payment.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm' }} ·
+              {{ methodLabel(payment.metodoPago) }} · {{ payment.monto | currency: 'USD' }} ·
+              Reversado: {{ payment.totalReversos | currency: 'USD' }}
+            </p>
+            <button
+              class="action secondary"
+              (click)="archivedReceipt(payment.cuentaId, payment.id)"
+            >
+              Ver comprobante {{ payment.id }}
+            </button>
+          </div>
+        } @empty {
+          <p>Aún no hay pagos registrados.</p>
         }
-      </div>
-      <div class="work-scroll" tabindex="0" role="region" aria-label="Resultados de Caja">
-        @if (loading()) {
-          <div class="loading-rows" role="status" aria-label="Cargando cuentas">
-            @for (row of [1, 2, 3, 4]; track row) {
-              <app-skeleton [height]="48" />
+        @if (receipt(); as receipt) {
+          <section>
+            <h3>Comprobante {{ receipt.numero }}</h3>
+            <p>
+              Cuenta {{ receipt.cuentaId }} · {{ receipt.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm' }}
+            </p>
+            <p>
+              Importe: {{ receipt.monto | currency: 'USD' }} · Neto:
+              {{ receipt.montoNeto | currency: 'USD' }}
+            </p>
+            <button class="action secondary no-print" (click)="print()">
+              Imprimir comprobante
+            </button>
+          </section>
+        }
+      </article>
+    } @else {
+      <div class="cash-grid">
+        <aside class="reception-panel cash-panel no-print">
+          <h2>Cuentas abiertas</h2>
+          <label class="field"
+            >Buscar por huésped o reserva<input
+              [ngModel]="query()"
+              (ngModelChange)="query.set($event)"
+          /></label>
+          <div class="account-list">
+            @for (account of filtered(); track account.id) {
+              <button
+                class="account-card"
+                [class.selected]="selected()?.id === account.id"
+                [attr.aria-pressed]="selected()?.id === account.id"
+                [disabled]="busy()"
+                (click)="select(account)"
+              >
+                <strong>{{ account.huesped }}</strong
+                ><span
+                  >{{ account.reservaCodigo ?? 'Cuenta de consumo' }} · Cuenta
+                  {{ account.id }}</span
+                ><small>Pendiente de registrar: {{ due(account) | currency: 'USD' }}</small>
+              </button>
+            } @empty {
+              <p>No hay cuentas con esta búsqueda.</p>
             }
           </div>
-        } @else if (tab() === 'cuentas') {
-          @for (account of filtered(); track account.id) {
-            <button
-              class="work-choice"
-              type="button"
-              [attr.aria-pressed]="selectedId() === account.id"
-              (click)="
-                selectedId.set(account.id); accountDetail.scrollIntoView({ block: 'nearest' })
-              "
-            >
-              <span
-                ><strong>{{ account.title }}</strong
-                ><small>{{ account.guest }}</small></span
-              >
-              <strong>{{ totalCents(account.charges) / 100 | currency: 'USD' }}</strong>
-            </button>
-          } @empty {
-            <p class="empty">
-              {{
-                query() ? 'No encontramos cuentas con esa búsqueda.' : 'No hay cuentas abiertas.'
-              }}
-            </p>
-          }
-        } @else {
-          @for (item of receipts(); track item.id) {
-            <button
-              class="work-choice"
-              type="button"
-              [attr.aria-pressed]="receipt()?.id === item.id"
-              (click)="receipt.set(item); accountDetail.scrollIntoView({ block: 'nearest' })"
-            >
-              <span
-                ><strong>{{ item.id }}</strong
-                ><small>{{ item.account.title }}</small></span
-              >
-              <strong>{{ item.totalCents / 100 | currency: 'USD' }}</strong>
-            </button>
-          } @empty {
-            <p class="empty">Todavía no hay comprobantes registrados.</p>
-          }
-        }
-      </div>
-    </section>
-    <section #accountDetail class="reception-panel work-pane" aria-label="Detalle de Caja">
-      @if (loading()) {
-        <div class="loading-rows">
-          <app-skeleton [height]="52" /><app-skeleton [height]="90" /><app-skeleton [height]="90" />
-        </div>
-      } @else if (tab() === 'cuentas' && selected(); as account) {
-        <div class="work-heading detail-head">
-          <div>
-            <h2>{{ account.title }}</h2>
-            <small>{{ account.guest }} · {{ account.type }}</small>
-          </div>
-          <span class="badge" [attr.data-status]="account.payable ? 'Por cobrar' : 'Alojado'">{{
-            account.payable ? 'Por cobrar' : 'Estadía activa'
-          }}</span>
-        </div>
-        <ng-container
-          [ngTemplateOutlet]="chargeList"
-          [ngTemplateOutletContext]="{ $implicit: account.charges }"
-        />
-        <div class="work-footer">
-          <p class="work-total">
-            Saldo <strong>{{ totalCents(account.charges) / 100 | currency: 'USD' }}</strong>
-          </p>
-          @if (account.payable) {
-            <div class="cash-actions">
-              @if (account.type === 'Restaurante') {
-                <button
-                  class="action secondary"
-                  type="button"
-                  [disabled]="!activeStays().length"
-                  (click)="open(account, 'cargo')"
+        </aside>
+        @if (selected(); as account) {
+          <article class="reception-panel cash-panel">
+            <h2>{{ account.reservaCodigo ?? 'Cuenta de consumo' }}</h2>
+            <p>{{ account.huesped }} · Cuenta {{ account.id }}</p>
+            <dl>
+              <div>
+                <dt>Cargos generados</dt>
+                <dd>{{ account.totalCargos | currency: 'USD' }}</dd>
+              </div>
+              <div>
+                <dt>Pagos netos</dt>
+                <dd>{{ account.totalPagos - account.totalReversos | currency: 'USD' }}</dd>
+              </div>
+              <div>
+                <dt>Pendiente de registrar ahora</dt>
+                <dd>{{ due(account) | currency: 'USD' }}</dd>
+              </div>
+            </dl>
+            @if (account.reservaEstado === 1) {
+              <p>
+                Anticipo requerido: {{ account.anticipoRequerido | currency: 'USD' }}. Al
+                completarlo, la reserva se confirma.
+              </p>
+            }
+            @if (account.reservaEstado === 2 && account.totalCargos === 0) {
+              <p>
+                Anticipo guardado como saldo a favor. Los cargos de hospedaje se generan al hacer
+                check-in.
+              </p>
+            }
+            @if (account.reservaEstado === 5) {
+              <p>Reserva cancelada: no admite pagos nuevos.</p>
+            }
+            @if (due(account) > 0) {
+              <form class="cash-form" (ngSubmit)="pay()">
+                <label class="field"
+                  >Importe recibido<input
+                    name="amount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    [max]="due(account)"
+                    required
+                    [(ngModel)]="amount"
+                    [readOnly]="busy()"
+                /></label>
+                <label class="field"
+                  >Método<select name="method" [(ngModel)]="method">
+                    <option [ngValue]="1">Efectivo</option>
+                    <option [ngValue]="2">Tarjeta cobrada en terminal</option>
+                    <option [ngValue]="3">Transferencia verificada</option>
+                  </select></label
                 >
-                  Cargar a habitación
+                <label class="field"
+                  >Referencia {{ method === 1 ? '(opcional)' : '(obligatoria)'
+                  }}<input name="reference" maxlength="100" [(ngModel)]="reference"
+                /></label>
+                @if (method === 2) {
+                  <label class="field"
+                    >Últimos cuatro dígitos (opcional)<input
+                      name="lastFour"
+                      inputmode="numeric"
+                      maxlength="4"
+                      [(ngModel)]="lastFour"
+                  /></label>
+                }
+                <p class="full">
+                  Verifica el dinero recibido antes de registrar. No ingreses el número completo de
+                  tarjeta ni el código de seguridad.
+                </p>
+                <button class="action primary full" type="submit" [disabled]="busy()">
+                  {{ busy() ? 'Registrando…' : 'Registrar pago recibido' }}
                 </button>
-              }
-              <button class="action primary" type="button" (click)="open(account, 'pago')">
-                Registrar pago
+              </form>
+            }
+            <div class="cash-actions">
+              <button class="action secondary" [disabled]="busy()" (click)="reconcile()">
+                Actualizar y revisar movimientos</button
+              ><button class="action secondary" [disabled]="busy()" (click)="issue()">
+                Emitir factura
               </button>
             </div>
-          } @else {
-            <small>El saldo se puede cobrar al finalizar la estadía.</small>
-          }
-        </div>
-      } @else if (tab() === 'comprobantes' && receipt(); as item) {
-        <div class="work-heading detail-head">
-          <div>
-            <h2>Comprobante {{ item.id }}</h2>
-            <small>{{ item.account.title }} · {{ item.account.guest }} · {{ item.method }}</small>
-          </div>
-          <span class="badge" data-status="Alojado">Pagado</span>
-        </div>
-        <ng-container
-          [ngTemplateOutlet]="chargeList"
-          [ngTemplateOutletContext]="{ $implicit: item.account.charges }"
-        />
-        <div class="work-footer">
-          <p class="work-total">
-            Total pagado <strong>{{ item.totalCents / 100 | currency: 'USD' }}</strong>
-          </p>
-          <a class="action secondary" [routerLink]="['/explorar/caja/factura', item.id]"
-            >Ver factura</a
-          >
-        </div>
-      } @else {
-        <p class="empty">
-          {{
-            tab() === 'cuentas'
-              ? 'Selecciona una cuenta para ver sus cargos.'
-              : 'Selecciona un comprobante para ver el pago.'
-          }}
-        </p>
-      }
-    </section>
-  </div>
-</section>
-
-<ng-template #chargeList let-charges>
-  <div class="work-scroll" tabindex="0" role="region" aria-label="Cargos">
-    @for (item of charges; track $index) {
-      <div class="line-item">
-        <div>
-          <strong>{{ item.label }}</strong
-          ><small>{{ item.quantity }} × {{ item.unitCents / 100 | currency: 'USD' }}</small>
-        </div>
-        <strong>{{ (item.quantity * item.unitCents) / 100 | currency: 'USD' }}</strong>
+            <p class="no-print">
+              La factura de hospedaje requiere saldo cero, datos del cliente completos y check-out.
+              Un anticipo tiene comprobante de pago.
+            </p>
+            @if (account.tipo === 2) {
+              <form class="cash-form no-print" (ngSubmit)="transfer()">
+                <label class="field"
+                  >Trasladar a una estadía<select name="stay" [(ngModel)]="stayId">
+                    <option [ngValue]="0">Selecciona una estadía</option>
+                    @for (stay of data()?.estadias ?? []; track stay.id) {
+                      @if (stay.clienteId === account.clienteId) {
+                        <option [ngValue]="stay.id">Habitación {{ stay.habitacion }}</option>
+                      }
+                    }
+                  </select></label
+                ><button class="action secondary" [disabled]="busy() || !stayId">
+                  Trasladar consumo
+                </button>
+              </form>
+            }
+            <h3>Movimientos recientes</h3>
+            @if (detailLoading()) {
+              <app-skeleton [height]="80" />
+            }
+            @for (payment of history(); track payment.id) {
+              <div class="payment-row">
+                <div>
+                  <strong>{{ payment.monto | currency: 'USD' }}</strong> ·
+                  {{ methodLabel(payment.metodoPago) }}<br /><small
+                    >{{ payment.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm' }} ·
+                    {{ payment.referencia ?? 'Sin referencia' }}</small
+                  >
+                </div>
+                <button class="action secondary" (click)="showReceipt(payment.id)">
+                  Comprobante {{ payment.id }}
+                </button>
+              </div>
+            } @empty {
+              @if (!detailLoading()) {
+                <p>Aún no hay pagos en esta cuenta.</p>
+              }
+            }
+            @if (receipt(); as receipt) {
+              <section aria-labelledby="receipt-title">
+                <h3 id="receipt-title">Comprobante {{ receipt.numero }}</h3>
+                <p>
+                  Cuenta {{ receipt.cuentaId }} ·
+                  {{ receipt.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm' }}
+                </p>
+                <p>
+                  {{ methodLabel(receipt.metodoPago) }} · Importe:
+                  {{ receipt.monto | currency: 'USD' }} · Neto:
+                  {{ receipt.montoNeto | currency: 'USD' }}
+                </p>
+                <p>Este comprobante acredita el registro en el hotel. No sustituye la factura.</p>
+                <button class="action secondary no-print" (click)="print()">
+                  Imprimir comprobante
+                </button>
+              </section>
+            }
+          </article>
+        }
       </div>
     }
-  </div>
-</ng-template>
-
-<dialog #paymentDialog aria-labelledby="payment-title" (close)="pending.set(null)">
-  @if (pending(); as account) {
-    <h2 id="payment-title">
-      {{ operation() === 'pago' ? 'Confirmar pago de prueba' : 'Cargar a habitación' }}
-    </h2>
-    <p>
-      {{ account.title }} ·
-      <strong>{{ totalCents(account.charges) / 100 | currency: 'USD' }}</strong>
-    </p>
-    @if (operation() === 'pago') {
-      <label class="field"
-        >Método de pago
-        <select #methodSelect [value]="method()" (change)="selectMethod(methodSelect.value)">
-          @for (option of modes; track option) {
-            <option [value]="option">{{ option }}</option>
-          }
-        </select>
-      </label>
-    } @else {
-      <label class="field"
-        >Estadía activa
-        <select #staySelect [value]="stayId()" (change)="stayId.set(staySelect.value)">
-          <option value="">Selecciona habitación y huésped</option>
-          @for (stay of activeStays(); track stay.id) {
-            <option [value]="stay.id">{{ stay.roomId }} · {{ stay.guest }}</option>
-          }
-        </select>
-      </label>
-    }
-    <div class="cash-actions dialog-actions">
-      <button class="action secondary" type="button" autofocus (click)="paymentDialog.close()">
-        Volver
-      </button>
-      <button
-        class="action primary"
-        type="button"
-        [disabled]="operation() === 'cargo' && !stayId()"
-        (click)="confirm()"
-      >
-        Confirmar {{ operation() }}
-      </button>
-    </div>
   }
-</dialog>
+</section>

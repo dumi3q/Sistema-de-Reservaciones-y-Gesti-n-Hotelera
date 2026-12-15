@@ -1,0 +1,54 @@
+.booking-form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-block: 0.8rem;
+}
+.field {
+  margin-block: 0.7rem;
+}
+.selected-room {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-block: 0.8rem;
+}
+.add-room {
+  padding: 1rem;
+  margin-block: 1rem;
+  background: #edf4ee;
+  border-radius: 8px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+dl {
+  display: grid;
+  gap: 0.7rem;
+}
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .booking-form-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 500px) {
+  .form-pair {
+    grid-template-columns: 1fr;
+  }
+}

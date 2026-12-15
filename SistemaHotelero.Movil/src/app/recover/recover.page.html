@@ -22,19 +22,29 @@
         [class.ion-invalid]="!!message()"
         [class.ion-touched]="!!message()"
       />
-      <ion-button type="submit" expand="block">Continuar con la recuperación</ion-button>
+      <ion-button type="submit" expand="block" [disabled]="loading()">Continuar con la recuperación</ion-button>
     </form>
     } @else if (step() === 'sent') {
     <div class="success-mark" aria-hidden="true">✓</div>
     <h1>Revisa tu correo.</h1>
-    <p>En la versión conectada recibirás las instrucciones si existe una cuenta asociada a ese correo.</p>
-    <p class="demo-note">Esta es la confirmación de muestra. No se ha enviado ningún correo.</p>
-    <ion-button expand="block" (click)="step.set('reset')">Ver cambio de contraseña de prueba</ion-button>
+    <p>
+      Si existe una cuenta activa y el servicio de correo está configurado, recibirás un código. Revisa también la
+      carpeta de correo no deseado.
+    </p>
+    <p class="demo-note">Si no recibes el código, consulta con recepción.</p>
+    <ion-button expand="block" (click)="step.set('reset')">Ya tengo el código</ion-button>
     <ion-button fill="outline" expand="block" (click)="step.set('email')">Cambiar correo</ion-button>
     } @else if (step() === 'reset') {
     <h1>Elige una nueva contraseña.</h1>
-    <p>Usa al menos 8 caracteres.</p>
+    <p>Usa al menos 10 caracteres.</p>
     <form (ngSubmit)="reset()" novalidate>
+      <ion-input
+        name="code"
+        label="Código recibido por correo"
+        labelPlacement="stacked"
+        maxlength="512"
+        [(ngModel)]="code"
+      />
       <ion-input
         name="password"
         label="Nueva contraseña"
@@ -55,14 +65,14 @@
         >{{ visible() ? 'Ocultar contraseñas' : 'Mostrar contraseñas' }}</ion-button
       >
       <p class="field-error" role="alert">{{ message() }}</p>
-      <ion-button type="submit" expand="block">Probar cambio de contraseña</ion-button>
+      <ion-button type="submit" expand="block" [disabled]="loading()">Cambiar contraseña</ion-button>
     </form>
     } @else {
     <div class="success-mark" aria-hidden="true">✓</div>
-    <h1>Todo listo en esta vista.</h1>
-    <p>El formulario se completó correctamente. No se ha cambiado ninguna contraseña real.</p>
+    <h1>Contraseña actualizada.</h1>
+    <p>Ya puedes iniciar sesión con tu nueva contraseña.</p>
     <ion-button expand="block" routerLink="/login">Volver al acceso</ion-button>
     }
-    <p class="demo-note">Recorrido visual de demostración, sin conexión a servicios de autenticación.</p>
+    <p class="demo-note">El código de recuperación tiene una vigencia limitada.</p>
   </main></ion-content
 >

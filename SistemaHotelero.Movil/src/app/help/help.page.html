@@ -13,7 +13,8 @@
       <summary>¿Cómo reservo una habitación?</summary>
       <p>
         En Reservar, elige fechas y huéspedes. Consulta disponibilidad, selecciona edificio y piso, y abre la
-        habitación. Revisa sus amenidades, completa el titular y confirma. La encontrarás en Mis reservas.
+        habitación. Revisá sus amenidades y completá la reserva. La encontrarás en Mis reservas; si requiere anticipo,
+        quedará pendiente hasta registrar el pago correspondiente.
       </p>
       <ion-button fill="outline" routerLink="/app/rooms">Buscar habitación</ion-button>
     </details>
@@ -35,16 +36,16 @@
     <details>
       <summary>¿Dónde veo los pagos?</summary>
       <p>
-        Abre una reserva y toca Consultar pagos. Verás los abonos registrados y el saldo. Los importes de esta
-        demostración no representan cobros reales.
+        Abrí una reserva y tocá Consultar pagos. Verás los abonos registrados por caja y el saldo de tu cuenta. Esta
+        consulta no realiza un cobro bancario automático.
       </p>
-      <ion-button fill="outline" routerLink="/app/payments">Consultar pagos de prueba</ion-button>
+      <ion-button fill="outline" routerLink="/app/payments">Consultar pagos registrados</ion-button>
     </details>
     <details>
       <summary>¿Qué ocurre si pierdo la conexión?</summary>
       <p>
-        Un aviso te indicará que estás sin conexión. Puedes consultar la información de esta sesión que ya esté abierta;
-        los envíos se reactivan al reconectarte. Esta versión no garantiza abrir la app por primera vez sin internet.
+        Si una operación pierde la respuesta, actualizá y revisá su estado antes de repetirla. Las pantallas indican
+        cuándo no pueden confirmar un cambio. Para consultar datos actualizados necesitás conexión con el hotel.
       </p>
     </details>
     <details>
@@ -57,12 +58,21 @@
     <details>
       <summary>¿Cómo reviso las vistas de trabajo?</summary>
       <p>
-        Desde Mi cuenta puedes cambiar el recorrido de muestra. Meseros tiene mesas, comandas y avisos; Camaristas tiene
-        tareas, habitaciones y checklist. Estos recorridos no conceden permisos reales.
+        Iniciá sesión con tu cuenta de trabajo. Según tus permisos, Meseros muestra mesas, comandas y agenda; Camaristas
+        muestra tareas, habitaciones e historial. En Mi cuenta encontrás los avisos del trabajo. Elegir un rol de
+        muestra no concede permisos.
       </p>
-      <ion-button fill="outline" routerLink="/demo-access">Explorar roles de muestra</ion-button>
+      <ion-button fill="outline" routerLink="/app/profile">Ver mi cuenta</ion-button>
     </details>
     <ion-button expand="block" routerLink="/app/requests">Pedir ayuda a recepción</ion-button>
-    <p class="demo-note">Todo el recorrido es de demostración. Las solicitudes todavía no se envían al hotel.</p>
+    <details>
+      <summary>¿Cómo funcionan los avisos y las solicitudes?</summary>
+      <p>
+        Los avisos muestran actualizaciones de tus registros reales. Actualizá la bandeja para consultar novedades y
+        marcá los avisos como leídos cuando los revises. Para solicitar un servicio de habitación necesitás una estadía
+        activa.
+      </p>
+      <ion-button fill="outline" routerLink="/app/notifications">Ver mis notificaciones</ion-button>
+    </details>
   </main></ion-content
 >

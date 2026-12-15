@@ -1,123 +1,458 @@
-<section class="page" aria-labelledby="room-admin-title" [attr.aria-busy]="loading()">
+<section
+  class="page"
+  aria-labelledby="room-admin-title"
+  [attr.aria-busy]="state.loading() || state.busy()"
+>
   <header class="page-heading">
     <div>
       <p class="eyebrow">ADMINISTRACIÓN</p>
-      <h1 id="room-admin-title">Habitaciones y tarifas</h1>
-      <p>Ajusta la tarifa, las amenidades y la disponibilidad por habitación.</p>
+      <h1 id="room-admin-title">Habitaciones</h1>
+      <p>Organizá el inventario, los servicios y la disponibilidad.</p>
     </div>
-    <a class="action secondary" routerLink="/explorar/reservar">Ver selector de habitaciones</a>
+    <button class="action secondary" (click)="load()" [disabled]="state.loading() || state.busy()">
+      Actualizar inventario
+    </button>
   </header>
   <app-admin-nav />
-  <p class="demo-note-inline">Los cambios se aplican en la demo y se reinician al recargar.</p>
-
-  <div class="work-grid">
-    <section class="reception-panel work-pane" aria-label="Inventario de habitaciones">
-      <div class="work-heading admin-filters">
-        <label class="field"
-          >Buscar habitación
-          <input
-            #search
-            type="search"
-            placeholder="Código o tipo"
-            (input)="query.set(search.value)"
-          />
-        </label>
-        <label class="field"
-          >Edificio
-          <select #buildingSelect (change)="building.set(buildingSelect.value)">
-            <option value="">Todos</option>
-            @for (entry of buildings; track entry.code) {
-              <option [value]="entry.code">{{ entry.name }}</option>
-            }
-          </select>
-        </label>
+  @if (!state.allowed()) {
+    <p role="alert">Tu cuenta no tiene permiso para administrar habitaciones.</p>
+  } @else {
+    @if (state.error()) {
+      <div class="inventory-feedback error" role="alert">
+        {{ state.error() }}
+        <button
+          class="action secondary"
+          type="button"
+          (click)="clearSelection()"
+          [disabled]="state.busy()"
+        >
+          Volver al inventario
+        </button>
       </div>
-      <div class="work-scroll" tabindex="0" role="region" aria-label="Resultados de habitaciones">
-        @if (loading()) {
-          <div class="loading-rows" role="status" aria-label="Cargando habitaciones">
-            @for (row of [1, 2, 3, 4]; track row) {
-              <app-skeleton [height]="46" />
+    }
+    @if (state.notice()) {
+      <p class="inventory-feedback" role="status">{{ state.notice() }}</p>
+    }
+    <div class="work-grid inventory-grid">
+      <section class="reception-panel work-pane" aria-label="Inventario de habitaciones">
+        <div class="work-heading admin-filters">
+          <button
+            class="action primary"
+            (click)="create()"
+            [disabled]="!state.ready() || state.busy() || state.uncertain()"
+          >
+            Nueva habitación
+          </button>
+          <label class="field"
+            >Buscar habitación<input
+              #search
+              type="search"
+              [value]="query()"
+              (input)="query.set(search.value); page.set(1)"
+              placeholder="Código o tipo"
+          /></label>
+          <label class="field"
+            >Edificio<select #b [value]="building()" (change)="building.set(b.value); page.set(1)">
+              <option value="">Todos</option>
+              @for (item of state.buildings(); track item.id) {
+                <option [value]="item.id">{{ item.codigo }} · {{ item.nombre }}</option>
+              }
+            </select></label
+          >
+        </div>
+        <div class="work-scroll" role="region" aria-label="Resultados de habitaciones" tabindex="0">
+          @if (state.loading()) {
+            <app-skeleton [height]="220" />
+          } @else {
+            @for (room of visible(); track room.id) {
+              <button
+                class="work-choice"
+                type="button"
+                (click)="edit(room)"
+                [disabled]="state.busy()"
+                [attr.aria-pressed]="selectedId() === room.id"
+              >
+                <span
+                  ><strong>{{ room.edificioCodigo }}-{{ room.numero }}</strong
+                  ><small>{{ room.tipoHabitacionNombre }} · Piso {{ room.piso }}</small></span
+                ><span class="badge">{{ state.states[room.estado] }}</span>
+              </button>
+            } @empty {
+              @if (!state.error()) {
+                <p class="empty">No hay habitaciones con estos filtros.</p>
+              }
+            }
+          }
+        </div>
+        <nav class="work-footer" aria-label="Páginas del inventario">
+          <button class="action secondary" (click)="page.set(page() - 1)" [disabled]="page() <= 1">
+            Anterior</button
+          ><span>{{ page() }} / {{ pages() }}</span
+          ><button
+            class="action secondary"
+            (click)="page.set(page() + 1)"
+            [disabled]="page() >= pages()"
+          >
+            Siguiente
+          </button>
+        </nav>
+      </section>
+      <section class="reception-panel work-pane" aria-label="Editor de habitación">
+        <div class="work-heading">
+          <h2>
+            {{
+              creating()
+                ? 'Nueva habitación'
+                : state.detail()
+                  ? 'Habitación ' + state.detail()!.edificioCodigo + '-' + state.detail()!.numero
+                  : 'Seleccioná una habitación'
+            }}
+          </h2>
+        </div>
+        @if (state.loading()) {
+          <app-skeleton [height]="320" />
+        } @else if (creating() || state.detail()) {
+          @if (!creating()) {
+            <div class="inventory-tabs" aria-label="Secciones del editor">
+              @for (section of tabs; track section) {
+                <button
+                  type="button"
+                  [class.active]="tab() === section"
+                  [attr.aria-pressed]="tab() === section"
+                  (click)="tab.set(section)"
+                  [disabled]="state.busy()"
+                >
+                  {{ section }}
+                </button>
+              }
+            </div>
+          }
+          <div
+            class="work-scroll inventory-editor"
+            tabindex="0"
+            role="region"
+            aria-label="Contenido del editor"
+          >
+            @if (tab() === 'Datos') {
+              <form [formGroup]="form" (ngSubmit)="save()">
+                <fieldset [disabled]="state.busy() || state.uncertain() || !state.ready()">
+                  @if (creating()) {
+                    <label class="field"
+                      >Edificio<select formControlName="edificioId">
+                        @for (item of state.buildings(); track item.id) {
+                          @if (item.activo) {
+                            <option [ngValue]="item.id">
+                              {{ item.nombre }} · {{ item.cantidadPisos }} pisos
+                            </option>
+                          }
+                        }
+                      </select></label
+                    >
+                  } @else {
+                    <p>El edificio se conserva. Podés cambiar número, piso y tipo.</p>
+                  }
+                  <div class="number-fields">
+                    <label class="field"
+                      >Número<input formControlName="numero" maxlength="10" required /></label
+                    ><label class="field"
+                      >Piso<input
+                        type="number"
+                        formControlName="piso"
+                        min="1"
+                        max="255"
+                        step="1"
+                        required
+                    /></label>
+                  </div>
+                  <label class="field"
+                    >Tipo de habitación<select formControlName="tipoHabitacionId">
+                      @for (item of state.types(); track item.id) {
+                        <option [ngValue]="item.id" [disabled]="!item.activo">
+                          {{ item.nombre }}{{ item.activo ? '' : ' (inactivo)' }}
+                        </option>
+                      }
+                    </select></label
+                  >
+                  <p>
+                    La tarifa base y capacidad pertenecen al tipo.
+                    <a routerLink="/explorar/administracion/tarifas">Administrar tipos y tarifas</a>
+                  </p>
+                  <button class="action primary" type="submit">
+                    {{
+                      state.busy()
+                        ? 'Guardando…'
+                        : creating()
+                          ? 'Crear habitación'
+                          : 'Guardar datos'
+                    }}
+                  </button>
+                </fieldset>
+              </form>
+            }
+            @if (tab() === 'Amenidades' && !creating()) {
+              <h3>Servicios de esta habitación</h3>
+              <p>
+                Seleccioná las amenidades y sus cantidades. Al guardar se reemplaza la lista de esta
+                habitación.
+              </p>
+              <fieldset [disabled]="state.busy() || state.uncertain() || !state.ready()">
+                @for (item of state.amenities(); track item.id) {
+                  <div class="amenity-row">
+                    <label class="check"
+                      ><input
+                        #check
+                        type="checkbox"
+                        [checked]="quantity(item.id) > 0"
+                        [disabled]="!item.activo && !quantity(item.id)"
+                        (change)="setAmenity(item.id, check.checked)"
+                      />{{ item.nombre }}{{ item.activo ? '' : ' (inactiva)' }}</label
+                    >
+                    @if (quantity(item.id)) {
+                      <label class="field"
+                        >Cantidad<input
+                          #qty
+                          type="number"
+                          min="1"
+                          max="255"
+                          step="1"
+                          [value]="quantity(item.id)"
+                          (input)="setQuantity(item.id, qty.value)"
+                          [disabled]="!item.activo"
+                      /></label>
+                    }
+                  </div>
+                }
+                <button class="action primary" type="button" (click)="saveAmenities()">
+                  Guardar amenidades
+                </button>
+              </fieldset>
+              <button
+                class="action secondary"
+                type="button"
+                [attr.aria-expanded]="catalogOpen()"
+                (click)="catalogOpen.set(!catalogOpen())"
+              >
+                Administrar catálogo de amenidades
+              </button>
+              @if (catalogOpen()) {
+                <div class="inventory-catalog">
+                  <form [formGroup]="amenity" (ngSubmit)="saveAmenity()">
+                    <fieldset [disabled]="state.busy() || state.uncertain() || !state.ready()">
+                      <h3>{{ amenityId() ? 'Editar amenidad' : 'Nueva amenidad' }}</h3>
+                      <label class="field"
+                        >Nombre<input formControlName="nombre" maxlength="60" required /></label
+                      ><label class="field"
+                        >Descripción<textarea
+                          formControlName="descripcion"
+                          maxlength="200"
+                          rows="2"
+                        ></textarea>
+                      </label>
+                      <div class="inventory-actions">
+                        <button class="action primary" type="submit">Guardar en catálogo</button
+                        ><button class="action secondary" type="button" (click)="editAmenity()">
+                          Nueva amenidad
+                        </button>
+                      </div>
+                    </fieldset>
+                  </form>
+                  @for (item of state.amenities(); track item.id) {
+                    <div class="inventory-row">
+                      <span>{{ item.nombre }} · {{ item.activo ? 'Activa' : 'Inactiva' }}</span>
+                      <div class="inventory-actions">
+                        <button
+                          class="action secondary"
+                          type="button"
+                          (click)="editAmenity(item)"
+                          [disabled]="state.busy()"
+                        >
+                          Editar {{ item.nombre }}</button
+                        ><button
+                          class="action secondary"
+                          type="button"
+                          (click)="toggleAmenity(item)"
+                          [disabled]="state.busy() || state.uncertain()"
+                        >
+                          {{ item.activo ? 'Desactivar' : 'Activar' }}
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+            @if (tab() === 'Fotos' && !creating()) {
+              <h3>Fotos de la habitación</h3>
+              <p>
+                Agregá imágenes mediante una URL HTTPS o una ruta del sitio. La primera será la
+                portada.
+              </p>
+              <form [formGroup]="photo" (ngSubmit)="addPhoto()">
+                <fieldset [disabled]="state.busy() || state.uncertain() || !state.ready()">
+                  <label class="field"
+                    >URL de imagen<input
+                      type="text"
+                      formControlName="url"
+                      maxlength="500"
+                      placeholder="https://... o /imagenes/..."
+                      required /></label
+                  ><label class="field"
+                    >Descripción de la imagen<input
+                      formControlName="descripcion"
+                      maxlength="200" /></label
+                  ><label class="field"
+                    >Orden<input type="number" formControlName="orden" min="0" step="1" /></label
+                  ><button class="action primary" type="submit">Agregar foto</button>
+                </fieldset>
+              </form>
+              <div class="photo-grid">
+                @for (item of state.detail()!.fotos; track item.id) {
+                  <article class="photo-card">
+                    @if (validPhoto(item.url)) {
+                      <img
+                        [src]="item.url"
+                        [alt]="item.descripcion || 'Habitación ' + state.detail()!.numero"
+                        loading="lazy"
+                        referrerpolicy="no-referrer"
+                      />
+                    } @else {
+                      <p>URL antigua no apta para vista previa.</p>
+                    }
+                    <p>{{ item.descripcion || 'Sin descripción' }} · Orden {{ item.orden }}</p>
+                    @if (item.esPrincipal) {
+                      <strong>Portada</strong>
+                    }
+                    <div class="inventory-actions">
+                      <button
+                        class="action secondary"
+                        (click)="photoAction(item, false)"
+                        [disabled]="item.esPrincipal || state.busy() || state.uncertain()"
+                      >
+                        Usar de portada</button
+                      ><button
+                        class="action secondary"
+                        (click)="photoAction(item, true)"
+                        [disabled]="state.busy() || state.uncertain()"
+                      >
+                        Eliminar foto
+                      </button>
+                    </div>
+                  </article>
+                } @empty {
+                  <p>Sin fotos registradas.</p>
+                }
+              </div>
+            }
+            @if (tab() === 'Bloqueos' && !creating()) {
+              <h3>Bloqueos por fechas</h3>
+              <p>
+                La fecha final es el primer día libre. La API impide bloquear noches ya reservadas.
+              </p>
+              <form [formGroup]="block" (ngSubmit)="addBlock()">
+                <fieldset [disabled]="state.busy() || state.uncertain() || !state.ready()">
+                  <div class="number-fields">
+                    <label class="field"
+                      >Desde<input type="date" formControlName="fechaInicio" required /></label
+                    ><label class="field"
+                      >Primer día libre<input type="date" formControlName="fechaFin" required
+                    /></label>
+                  </div>
+                  <label class="field"
+                    >Tipo<select formControlName="tipo">
+                      <option [ngValue]="1">Mantenimiento</option>
+                      <option [ngValue]="2">Bloqueo administrativo</option>
+                    </select></label
+                  ><label class="field"
+                    >Motivo<textarea
+                      formControlName="motivo"
+                      maxlength="300"
+                      rows="2"
+                      required
+                    ></textarea></label
+                  ><button class="action primary" type="submit">Crear bloqueo</button>
+                </fieldset>
+              </form>
+              @for (item of state.blocks(); track item.id) {
+                <article class="inventory-row">
+                  <div>
+                    <strong>{{ item.fechaInicio }} → {{ item.fechaFin }}</strong>
+                    <p>{{ item.motivo }} · {{ item.activo ? 'Activo' : 'Desactivado' }}</p>
+                  </div>
+                  @if (item.activo) {
+                    <button
+                      class="action secondary"
+                      (click)="deactivate(item)"
+                      [disabled]="state.busy() || state.uncertain()"
+                    >
+                      Desactivar bloqueo
+                    </button>
+                  }
+                </article>
+              } @empty {
+                <p>No hay bloqueos registrados.</p>
+              }
+            }
+            @if (tab() === 'Estado' && !creating()) {
+              <h3>Estado operativo: {{ state.states[state.detail()!.estado] }}</h3>
+              <p>
+                Reservada y ocupada se controlan mediante reservas y check-in. Este cambio no crea
+                un bloqueo por fechas.
+              </p>
+              <form [formGroup]="status" (ngSubmit)="changeState()">
+                <fieldset
+                  [disabled]="
+                    state.busy() ||
+                    state.uncertain() ||
+                    !state.ready() ||
+                    state.detail()!.estado === 3
+                  "
+                >
+                  <label class="field"
+                    >Nuevo estado<select formControlName="estado">
+                      <option [ngValue]="1">Disponible</option>
+                      <option [ngValue]="4">En limpieza</option>
+                      <option [ngValue]="5">En mantenimiento</option>
+                      <option [ngValue]="6">Bloqueada</option>
+                      <option [ngValue]="7">Fuera de servicio</option>
+                    </select></label
+                  ><label class="field"
+                    >Motivo del cambio<textarea
+                      formControlName="motivo"
+                      maxlength="300"
+                      rows="2"
+                      required
+                    ></textarea></label
+                  ><button class="action primary" type="submit">Confirmar cambio de estado</button>
+                </fieldset>
+              </form>
+              @if (state.detail()!.estado === 3) {
+                <p>
+                  Para cambiar una habitación ocupada primero corresponde registrar la salida en
+                  recepción.
+                </p>
+              }
+              <h3>Historial de estados</h3>
+              @for (item of state.history(); track item.id) {
+                <div class="inventory-row">
+                  <div>
+                    <strong
+                      >{{ state.states[item.estadoAnterior] }} →
+                      {{ state.states[item.estadoNuevo] }}</strong
+                    >
+                    <p>
+                      {{ item.fechaUtc | date: 'dd/MM/yyyy HH:mm' : '-0600' }} · {{ item.motivo }}
+                    </p>
+                  </div>
+                </div>
+              } @empty {
+                <p>Todavía no hay cambios registrados.</p>
+              }
             }
           </div>
         } @else {
-          @for (room of filtered(); track room.id) {
-            <button
-              class="work-choice"
-              type="button"
-              [attr.aria-pressed]="selectedId() === room.id"
-              (click)="edit(room); editor.scrollIntoView({ block: 'nearest' })"
-            >
-              <span
-                ><strong>{{ room.id }}</strong
-                ><small>{{ room.type }}</small></span
-              >
-              <span
-                ><strong>{{ room.price | currency: 'USD' }}</strong>
-                @if (room.maintenance) {
-                  <small>Mantenimiento</small>
-                }
-              </span>
-            </button>
-          } @empty {
-            <p class="empty">No encontramos habitaciones con esos filtros.</p>
-          }
+          <p class="empty">Elegí una habitación del inventario o creá una nueva.</p>
         }
-      </div>
-    </section>
-
-    <section #editor class="reception-panel work-pane" aria-label="Editar habitación">
-      @if (loading()) {
-        <div class="loading-rows">
-          <app-skeleton [height]="52" /><app-skeleton [height]="95" /><app-skeleton [height]="95" />
-        </div>
-      } @else if (selected(); as room) {
-        <div class="work-heading detail-head">
-          <div>
-            <h2>Habitación {{ room.id }}</h2>
-            <small>{{ room.type }} · Piso {{ room.floor }} · {{ room.adults }} adultos</small>
-          </div>
-          @if (room.maintenance) {
-            <span class="badge">Mantenimiento</span>
-          }
-        </div>
-        <form class="admin-form" [formGroup]="form" (ngSubmit)="save()">
-          <div class="work-scroll form-fields">
-            <label class="field"
-              >Tarifa por noche (USD)
-              <input type="number" min="0.01" max="100000" step="0.01" formControlName="price" />
-            </label>
-            <label class="field"
-              >Amenidades <small>Una por línea</small>
-              <textarea rows="4" formControlName="amenities"></textarea>
-            </label>
-            <label class="field"
-              >Fotos <small>Un enlace HTTPS por línea</small>
-              <textarea rows="3" formControlName="photos"></textarea>
-            </label>
-            <label class="check"
-              ><input type="checkbox" formControlName="maintenance" /> Bloquear por
-              mantenimiento</label
-            >
-          </div>
-          <div class="work-footer">
-            <button class="action primary" type="submit">Guardar cambios</button>
-            <button
-              class="action secondary"
-              type="button"
-              [disabled]="form.pristine"
-              (click)="edit(room); editor.scrollIntoView({ block: 'nearest' })"
-            >
-              Descartar
-            </button>
-            <p class="form-message" role="status">{{ notice() }}</p>
-            @if (error()) {
-              <p class="form-error" role="alert">{{ error() }}</p>
-            }
-          </div>
-        </form>
-      } @else {
-        <p class="empty">Selecciona una habitación para editarla.</p>
-      }
-    </section>
-  </div>
+      </section>
+    </div>
+  }
 </section>

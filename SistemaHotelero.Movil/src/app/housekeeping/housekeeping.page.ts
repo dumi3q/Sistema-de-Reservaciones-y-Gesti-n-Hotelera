@@ -1,60 +1,67 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-  IonBadge,
+  IonBackButton,
+  IonButtons,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
   IonButton,
   IonCard,
   IonCardContent,
-  IonContent,
-  IonHeader,
+  IonBadge,
   IonSearchbar,
-  IonSelect,
-  IonSelectOption,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/angular';
 
-import { StaffOperationsService } from '../core/work/staff-operations.service';
-
-/** Organiza las tareas de muestra por prioridad, habitación y estado. */
+import { SolicitudesStateService } from '../core/solicitudes/solicitudes-state.service';
+import { ViewStateComponent } from '../shared/view-state/view-state.component';
+/** Vista de servicio conectada con la API, aislada por identidad y sin estados operativos ficticios. */
 @Component({
   selector: 'app-housekeeping',
   imports: [
+    DatePipe,
     RouterLink,
-    IonBadge,
+    IonBackButton,
+    IonButtons,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
     IonButton,
     IonCard,
     IonCardContent,
-    IonContent,
-    IonHeader,
+    IonBadge,
     IonSearchbar,
-    IonSelect,
-    IonSelectOption,
-    IonTitle,
-    IonToolbar,
+    ViewStateComponent,
   ],
+  providers: [SolicitudesStateService],
   templateUrl: './housekeeping.page.html',
   styleUrl: './housekeeping.page.scss',
 })
 export class HousekeepingPage {
-  readonly work = inject(StaffOperationsService);
-  readonly filter = signal('Activas');
+  readonly state = inject(SolicitudesStateService);
+  readonly history = inject(ActivatedRoute).snapshot.data['history'] === true;
   readonly search = signal('');
   readonly tasks = computed(() =>
-    this.work
-      .tasks()
+    this.state
+      .requests()
       .filter(
-        (item) =>
-          (this.filter() === 'Todas' ||
-            (this.filter() === 'Con restricciones' && (item.privacy || item.status === 'Bloqueada')) ||
-            (this.filter() === 'Activas' ? item.status !== 'Completada' : item.status === this.filter())) &&
-          item.room.toLowerCase().includes(this.search().trim().toLowerCase()),
-      )
-      .sort((a, b) => Number(b.priority === 'Alta') - Number(a.priority === 'Alta') || a.due.localeCompare(b.due)),
+        (t) =>
+          (this.history ? t.estado >= 4 : t.estado < 4) &&
+          (t.habitacion + ' ' + t.tipoSolicitudNombre + ' ' + t.descripcion)
+            .toLocaleLowerCase()
+            .includes(this.search().trim().toLocaleLowerCase()),
+      ),
   );
-  readonly inProgress = computed(() => this.work.tasks().filter((item) => item.status === 'En curso').length);
-  readonly completed = computed(() => this.work.tasks().filter((item) => item.status === 'Completada').length);
-  readonly blocked = computed(
-    () => this.work.tasks().filter((item) => item.status === 'Bloqueada' || item.privacy).length,
-  );
+  readonly inProgress = computed(() => this.state.requests().filter((t) => t.estado === 3).length);
+  /** Las tareas se refrescan al volver de su detalle, aunque Ionic conserve la página. */
+  ionViewWillEnter(): void {
+    void this.load();
+  }
+  /** El servidor limita el listado al trabajador autenticado. */
+  load(): Promise<void> {
+    return this.state.load('worker');
+  }
 }

@@ -1,59 +1,159 @@
-<section class="page" aria-labelledby="audit-title">
+<section class="page" aria-labelledby="audit-title" [attr.aria-busy]="state.loading()">
   <header class="page-heading">
     <div>
+      <p class="eyebrow">ADMINISTRACIÓN</p>
       <h1 id="audit-title">Auditoría</h1>
-      <p>Consulta quién realizó un cambio, qué cambió y cuándo.</p>
+      <p>Bitácora real de las operaciones registradas por el sistema. Solo lectura.</p>
     </div>
+    <button
+      class="action secondary"
+      (click)="exportCsv()"
+      [disabled]="!state.ready() || state.loading()"
+    >
+      Exportar página CSV
+    </button>
   </header>
   <app-admin-nav />
-  <p class="demo-note-inline">
-    Bitácora de esta sesión. Los actores son de prueba y los registros se reinician al recargar.
-  </p>
-  <div class="reception-panel">
-    <div class="audit-filters">
+  @if (!state.administrator()) {
+    <p role="alert">Solo un administrador puede consultar la bitácora.</p>
+  } @else {
+    <form class="reception-panel audit-filters" (submit)="$event.preventDefault(); apply()">
       <label class="field"
-        >Buscar evento
-        <input
+        >Desde incluido<input
+          #from
+          type="date"
+          [value]="start()"
+          (input)="start.set(from.value)"
+          required /></label
+      ><label class="field"
+        >Hasta excluido<input
+          #until
+          type="date"
+          [value]="end()"
+          (input)="end.set(until.value)"
+          required /></label
+      ><label class="field"
+        >Buscar usuario u operación<input
           #search
           type="search"
-          placeholder="Código, acción o actor"
+          maxlength="100"
           [value]="query()"
-          (input)="query.set(search.value)"
-        />
-      </label>
-      <label class="field"
-        >Área
-        <select #module [value]="area()" (change)="area.set(module.value)">
-          <option value="">Todas</option>
-          @for (item of areas(); track item) {
-            <option [value]="item">{{ item }}</option>
+          (input)="query.set(search.value)" /></label
+      ><label class="field"
+        >Entidad<select #entitySelect [value]="entity()" (change)="entity.set(entitySelect.value)">
+          <option value="" [selected]="!entity()">Todas</option>
+          @for (item of data()?.entidades || []; track item) {
+            <option [value]="item" [selected]="entity() === item">{{ item }}</option>
           }
-        </select>
-      </label>
-      <p role="status">{{ filtered().length }} de {{ audit.entries().length }} eventos</p>
-    </div>
-    <div class="records" role="region" aria-label="Eventos de auditoría" tabindex="0">
-      @for (item of filtered(); track item.id) {
-        <article class="record audit-event">
-          <div>
-            <strong>{{ item.action }}</strong
-            ><small>{{ item.area }} · {{ item.target }}</small>
-          </div>
-          <p>{{ item.detail }}</p>
-          <div>
-            <strong>{{ item.actor }}</strong
-            ><small>{{ item.date | date: 'dd/MM/yyyy HH:mm:ss' : '-0600' }} · Costa Rica</small>
-          </div>
-        </article>
-      } @empty {
-        <p class="empty">
-          {{
-            audit.entries().length
-              ? 'No hay eventos con esos filtros.'
-              : 'Todavía no hay cambios registrados en esta sesión.'
-          }}
+        </select></label
+      ><label class="field"
+        >Acción<select #actionSelect [value]="action()" (change)="action.set(actionSelect.value)">
+          <option value="" [selected]="!action()">Todas</option>
+          @for (item of data()?.acciones || []; track item) {
+            <option [value]="item" [selected]="action() === item">{{ item }}</option>
+          }
+        </select></label
+      ><label class="field"
+        >Resultado<select
+          #resultSelect
+          [value]="result()"
+          (change)="result.set(resultSelect.value)"
+        >
+          <option value="">Todos</option>
+          <option value="1">Correcto</option>
+          <option value="2">Fallido</option>
+          <option value="3">Advertencia</option>
+        </select></label
+      ><button class="action primary" type="submit" [disabled]="state.loading()">
+        Consultar bitácora
+      </button>
+    </form>
+    @if (state.error()) {
+      <p class="inventory-feedback error" role="alert">{{ state.error() }}</p>
+    }
+    @if (state.loading()) {
+      <app-skeleton [height]="350" />
+    } @else if (data(); as log) {
+      <p role="status">
+        {{ log.total }} eventos encontrados · Página {{ log.pagina }} de {{ pages() }}. Fechas
+        mostradas en hora de Costa Rica.
+      </p>
+      @if (applied(); as filter) {
+        <p>
+          Período aplicado: {{ filter.desde }} incluido → {{ filter.hasta }} excluido{{
+            filter.buscar ? ' · Búsqueda: ' + filter.buscar : ''
+          }}.
         </p>
       }
-    </div>
-  </div>
+      <div
+        class="reception-panel audit-table"
+        tabindex="0"
+        role="region"
+        aria-label="Eventos de auditoría"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha / usuario</th>
+              <th>Operación</th>
+              <th>Registro</th>
+              <th>Resultado</th>
+              <th>Detalle registrado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of log.registros; track entry.id) {
+              <tr>
+                <td>
+                  {{ entry.fechaUtc | date: 'dd/MM/yyyy HH:mm' : '-0600'
+                  }}<small>{{ entry.nombreUsuario || 'Sistema' }}</small>
+                </td>
+                <td>{{ entry.accion }}</td>
+                <td>
+                  {{ entry.entidad }}<small>{{ entry.entidadId || 'Sin identificador' }}</small>
+                </td>
+                <td>
+                  <span class="badge">{{ resultNames[entry.resultado] || entry.resultado }}</span>
+                </td>
+                <td>
+                  @if (entry.datosNoSensibles) {
+                    <details>
+                      <summary>Ver detalle de evento {{ entry.id }}</summary>
+                      <pre>{{ entry.datosNoSensibles }}</pre>
+                    </details>
+                  } @else {
+                    <span>Sin detalle adicional</span>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">No hay eventos con los filtros aplicados.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <nav class="inventory-actions" aria-label="Páginas de auditoría">
+        <button
+          class="action secondary"
+          (click)="turnPage(-1)"
+          [disabled]="page() <= 1 || state.loading()"
+        >
+          Anterior</button
+        ><span>{{ log.pagina }} / {{ pages() }}</span
+        ><button
+          class="action secondary"
+          (click)="turnPage(1)"
+          [disabled]="page() >= pages() || state.loading()"
+        >
+          Siguiente
+        </button>
+      </nav>
+      <p>
+        La exportación incluye solo esta página y omite el detalle adicional. La bitácora muestra
+        las operaciones que el backend registra; no permite editar ni eliminar eventos.
+      </p>
+    }
+  }
 </section>

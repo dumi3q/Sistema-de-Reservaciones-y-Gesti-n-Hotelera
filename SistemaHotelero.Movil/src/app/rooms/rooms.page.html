@@ -11,7 +11,7 @@
             label="Entrada"
             labelPlacement="stacked"
             type="date"
-            [min]="demo.today()"
+            [min]="today()"
             [value]="start()"
             (ionInput)="start.set($any($event.detail.value) || '')"
           />
@@ -19,7 +19,7 @@
             label="Salida"
             labelPlacement="stacked"
             type="date"
-            [min]="demo.today()"
+            [min]="today()"
             [value]="end()"
             (ionInput)="end.set($any($event.detail.value) || '')"
           />
@@ -52,8 +52,7 @@
             [value]="type()"
             (ionChange)="type.set($event.detail.value)"
           >
-            @for (item of ['Todas','Simple','Doble Estándar','Familiar','Suite Ejecutiva','Suite Presidencial']; track
-            item) {
+            @for (item of types(); track item) {
             <ion-select-option [value]="item">{{ item }}</ion-select-option> }
           </ion-select>
           <ion-input
@@ -73,7 +72,7 @@
             <ion-select-option [value]="false">Cualquier habitación</ion-select-option
             ><ion-select-option [value]="true">Con balcón</ion-select-option>
           </ion-select>
-          <p>Wi-Fi, aire acondicionado y baño privado incluidos en todas.</p>
+          <p>Revisa las amenidades de cada habitación antes de reservar.</p>
         </details>
         <ion-button expand="block" [disabled]="loading()" (click)="search()">Consultar disponibilidad</ion-button>
         <p class="feedback" role="status">{{ message() }}</p>
@@ -85,8 +84,7 @@
       </ion-card-content></ion-card
     >
     @if (loading()) { <app-view-state state="loading" title="Buscando habitaciones" /> } @if (error()) {
-    <app-view-state state="error" title="Revisa tu búsqueda" [detail]="error()" (retry)="search()" /> } @if (success())
-    {
+    <app-view-state state="error" title="Revisa tu búsqueda" [detail]="error()" (retry)="retry()" /> } @if (success()) {
     <div class="feedback" role="status">
       {{ success() }} <ion-button size="small" routerLink="/app/bookings">Ver mis reservas</ion-button>
     </div>
@@ -99,7 +97,7 @@
         [value]="building()"
         (ionChange)="building.set($event.detail.value); floor.set(1)"
       >
-        @for (item of buildings; track item) {
+        @for (item of buildings(); track item) {
         <ion-select-option [value]="item">{{ item }} · {{ count(item) }} disponibles</ion-select-option> }
       </ion-select>
       <ion-select
@@ -109,7 +107,7 @@
         [value]="floor()"
         (ionChange)="floor.set($event.detail.value)"
       >
-        @for (item of floors; track item) {
+        @for (item of floors(); track item) {
         <ion-select-option [value]="item">Piso {{ item }} · {{ floorCount(item) }} disponibles</ion-select-option> }
       </ion-select>
     </div>
@@ -123,7 +121,7 @@
             >{{ available(room) ? 'Disponible' : room.maintenance ? 'Mantenimiento' : 'Sin disponibilidad' }}</ion-badge
           >
         </div>
-        <p>{{ room.id }} · {{ room.adults }} adultos y {{ room.children }} niños · Wi-Fi y aire acondicionado</p>
+        <p>{{ room.id }} · {{ room.adults }} adultos y {{ room.children }} niños</p>
         <div class="between">
           <strong>{{ room.price | currency: 'USD' }} <small>/ noche</small></strong
           ><ion-button fill="outline" size="small" [disabled]="!available(room)" (click)="open(room)"
@@ -151,22 +149,26 @@
           @if (stage() === 'room') {
           <app-hotel-image
             class="room-photo"
-            [src]="'assets/images/room-' + gallery() + '.svg'"
-            [alt]="['Zona de descanso, ilustración','Rincón de lectura, ilustración','Baño privado, ilustración'][gallery()-1]"
+            [src]="room.photos?.[gallery()-1] ?? 'assets/images/room-simple.webp'"
+            [alt]="(room.photosAreIllustrative ? 'Imagen de referencia generada con IA' : 'Foto de la habitación') + ' · ' + room.type"
           />
-          <div class="gallery-controls" role="group" aria-label="Vistas de referencia de la habitación">
-            @for (photo of [1,2,3]; track photo) {
+          <div class="gallery-controls" role="group" aria-label="Imágenes de la habitación">
+            @for (photo of photoNumbers(room); track photo) {
             <ion-button
               size="small"
               [fill]="gallery() === photo ? 'solid' : 'outline'"
               [attr.aria-pressed]="gallery() === photo"
-              [attr.aria-label]="'Ver ilustración ' + photo"
+              [attr.aria-label]="'Ver imagen ' + photo"
               (click)="gallery.set(photo)"
               >{{ photo }}</ion-button
             >
             }
           </div>
-          <p class="demo-note">Ilustraciones de referencia. Las fotografías reales se incorporarán al catálogo.</p>
+          @if (room.photosAreIllustrative) {
+          <p class="demo-note">
+            Imágenes de referencia generadas con IA. Consultá las características incluidas en esta ficha.
+          </p>
+          }
           <h1>{{ room.type }}</h1>
           <p>{{ room.description }}</p>
           <p>Capacidad: hasta {{ room.adults }} adultos y {{ room.children }} niños.</p>
@@ -185,12 +187,12 @@
               <p>Entrada {{ applied().start }} · Salida {{ applied().end }}</p>
               <p>{{ applied().guests }} adultos · {{ applied().children }} niños · {{ nights() }} noches</p>
               <div class="between">
-                <span>{{ nights() }} noches × {{ room.price | currency:'USD' }}</span
-                ><strong>{{ room.price * nights() | currency:'USD' }}</strong>
+                <span>Total con impuestos y descuento</span
+                ><strong>{{ (quote()?.total ?? 0) | currency:'USD' }}</strong>
               </div>
               <p class="demo-note">
-                Subtotal de alojamiento. Impuestos y cargos adicionales se calcularán con las tarifas reales; no se
-                realiza ningún cobro.
+                Anticipo requerido: {{ (quote()?.anticipoRequerido ?? 0) | currency:'USD' }}. El servidor confirma el
+                importe al guardar.
               </p>
             </ion-card-content></ion-card
           >
@@ -201,6 +203,7 @@
               labelPlacement="stacked"
               autocomplete="name"
               maxlength="100"
+              [readonly]="true"
               [(ngModel)]="guestName"
             />
             <ion-input
@@ -210,6 +213,7 @@
               type="email"
               autocomplete="email"
               maxlength="150"
+              [readonly]="true"
               [(ngModel)]="guestEmail"
               [errorText]="formError()"
               [class.ion-invalid]="!!formError()"
@@ -224,7 +228,8 @@
             />
             <p class="field-error" role="alert">{{ formError() }}</p>
             <ion-note class="demo-note"
-              >Reserva de demostración. Se conserva solo mientras esta aplicación esté abierta.</ion-note
+              >La reserva se guarda en el hotel y queda pendiente de pago. No se realiza ningún cobro en este
+              paso.</ion-note
             >
           </form>
           <ion-button fill="clear" expand="block" (click)="stage.set('room')">Volver a la habitación</ion-button>
@@ -236,12 +241,12 @@
         ><ion-toolbar>
           <div class="modal-actions">
             @if (stage() === 'room') {
-            <ion-button expand="block" (click)="stage.set('guests')">Continuar con huéspedes</ion-button>
+            <ion-button expand="block" [disabled]="saving()" (click)="review()">Consultar precio final</ion-button>
             } @else { @if (formError()) {
             <p class="field-error" role="alert">{{ formError() }}</p>
             }
-            <ion-button expand="block" [disabled]="!demo.online()" (click)="reserve()"
-              >Confirmar reserva de prueba</ion-button
+            <ion-button expand="block" [disabled]="saving() || !quote()" (click)="reserve()"
+              >Crear reserva pendiente de pago</ion-button
             >
             }
           </div>

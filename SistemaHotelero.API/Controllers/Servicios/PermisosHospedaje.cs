@@ -30,6 +30,7 @@ internal sealed class AutorizarHospedaje(HotelContext db, IHttpContextAccessor h
             return;
 
         if (await db.Usuarios.AnyAsync(usuario => usuario.Id == id && usuario.Activo
+                && (usuario.BloqueadoHastaUtc == null || usuario.BloqueadoHastaUtc <= DateTime.UtcNow)
                 && usuario.Rols.Any(rol => rol.Activo && (rol.Nombre == "Administrador"
                     || rol.Permisos.Any(permiso => permiso.Codigo == requirement.Codigo))),
                 http.HttpContext?.RequestAborted ?? CancellationToken.None))

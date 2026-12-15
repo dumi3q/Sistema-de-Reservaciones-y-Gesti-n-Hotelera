@@ -1,50 +1,119 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" text="Volver" /></ion-buttons
-    ><ion-title>Solicitar ayuda</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/profile" /></ion-buttons
+    ><ion-title>Mis solicitudes</ion-title
+    ><ion-buttons slot="end"
+      ><ion-button (click)="load()" [disabled]="state.loading() || state.busy()" aria-label="Actualizar información"
+        >Actualizar</ion-button
+      ></ion-buttons
+    ></ion-toolbar
   ></ion-header
 >
-<ion-content
-  ><div class="page-pad">
-    <h1>Estamos para ayudarte.</h1>
-    <p class="demo-note">
-      Formulario de prueba. La habitación y el equipo responsable se validarán al conectar la API.
-    </p>
-    <ion-select
-      label="¿Qué necesitas?"
-      labelPlacement="stacked"
-      placeholder="Elige un servicio"
-      interface="action-sheet"
-      [value]="type()"
-      (ionChange)="type.set($event.detail.value)"
+<ion-content class="ion-padding"
+  ><main class="service-page" [attr.aria-busy]="state.loading() || state.busy()">
+    @if (state.message()) {
+    <p class="feedback" role="status">{{ state.message() }}</p>
+    } @if (state.error()) {
+    <div class="feedback error" role="alert">
+      {{ state.error() }}<ion-button expand="block" fill="outline" (click)="load()" [disabled]="state.busy()"
+        >Actualizar información</ion-button
+      >
+    </div>
+    } @if (state.loading()) { <app-view-state state="loading" title="Cargando servicios" /> } @else {
+    <h1>Servicio para tu habitación</h1>
+    <p>Pedí ayuda y consultá el avance de tus solicitudes aquí.</p>
+    @if (state.rooms().length && state.types().length) {
+    <ion-card
+      ><ion-card-content>
+        <h2>Nueva solicitud</h2>
+        <ion-select
+          label="Habitación"
+          labelPlacement="stacked"
+          interface="action-sheet"
+          [value]="room()"
+          (ionChange)="room.set($event.detail.value)"
+          [disabled]="state.busy() || state.uncertain()"
+        >
+          @for (item of state.rooms(); track item.habitacionId) {
+          <ion-select-option [value]="'' + item.habitacionId">{{ item.habitacion }}</ion-select-option> }
+        </ion-select>
+        <ion-select
+          label="¿Qué necesitás?"
+          labelPlacement="stacked"
+          placeholder="Elegí un servicio"
+          interface="action-sheet"
+          [value]="type()"
+          (ionChange)="type.set($event.detail.value)"
+          [disabled]="state.busy() || state.uncertain()"
+        >
+          @for (item of state.types(); track item.id) {
+          <ion-select-option [value]="'' + item.id">{{ item.nombre }}</ion-select-option> }
+        </ion-select>
+        <ion-textarea
+          label="Detalles del servicio"
+          labelPlacement="stacked"
+          fill="outline"
+          [autoGrow]="true"
+          [maxlength]="500"
+          [counter]="true"
+          [value]="notes()"
+          (ionInput)="notes.set($event.detail.value || '')"
+          placeholder="Por ejemplo: necesito dos toallas adicionales"
+          [disabled]="state.busy() || state.uncertain()"
+        />
+        <ion-button
+          expand="block"
+          (click)="submit()"
+          [disabled]="state.busy() || state.uncertain() || !type() || !notes().trim()"
+          >{{ state.busy() ? 'Enviando…' : 'Enviar solicitud' }}</ion-button
+        >
+      </ion-card-content></ion-card
     >
-      @for (item of types; track item) { <ion-select-option [value]="item">{{ item }}</ion-select-option> }
-    </ion-select>
-    <ion-textarea
-      label="Cuéntanos el detalle"
-      labelPlacement="stacked"
-      placeholder="Por ejemplo, dos toallas adicionales"
-      [autoGrow]="true"
-      maxlength="300"
-      [counter]="true"
-      [value]="detail()"
-      (ionInput)="detail.set($any($event.detail.value) || '')"
-    />
-    <ion-button expand="block" [disabled]="!demo.online()" (click)="submit()">Enviar solicitud de prueba</ion-button>
-    <p class="feedback" role="status">{{ message() }}</p>
-    <h2>Mis solicitudes</h2>
-    @for (item of demo.requests(); track item.id) {
+    } @else if (!state.error()) {
+    <p>Podrás pedir servicio cuando recepción registre tu check-in.</p>
+    <ion-button expand="block" fill="outline" routerLink="/app/bookings">Ver mis reservaciones</ion-button>
+    }
+    <h2>Tus solicitudes</h2>
+    @for (item of state.requests(); track item.id) {
     <ion-card
       ><ion-card-content
-        ><div class="between">
-          <strong>{{ item.type }}</strong><ion-badge color="warning">{{ item.status }}</ion-badge>
-        </div>
-        <p>{{ item.detail }}</p>
-        <small>{{ item.id }}</small></ion-card-content
-      ></ion-card
+        ><h2>#{{ item.id }} · {{ item.tipoSolicitudNombre }}</h2>
+        <ion-badge>{{ state.names[item.estado] }}</ion-badge>
+        <p>Habitación {{ item.habitacion }} · {{ item.fechaSolicitudUtc | date:'dd/MM HH:mm':'-0600' }}</p>
+        <p>{{ item.descripcion }}</p>
+        @if (item.atrasada) {
+        <p class="warning">Tu solicitud superó el tiempo objetivo. Recepción puede revisar su atención.</p>
+        } @if (item.comentarioCierre) {
+        <p>Respuesta: {{ item.comentarioCierre }}</p>
+        } @if (item.estado < 3) { @if (cancelId() === item.id) {
+        <ion-textarea
+          label="Motivo de cancelación"
+          labelPlacement="stacked"
+          fill="outline"
+          [maxlength]="500"
+          [value]="reason()"
+          (ionInput)="reason.set($event.detail.value || '')"
+          [disabled]="state.busy() || state.uncertain()"
+        />
+        <ion-button
+          expand="block"
+          fill="outline"
+          (click)="cancel(item)"
+          [disabled]="state.busy() || state.uncertain() || !reason().trim()"
+          >Confirmar cancelación</ion-button
+        >
+        } @else {
+        <ion-button
+          fill="clear"
+          (click)="cancelId.set(item.id); reason.set('')"
+          [disabled]="state.busy() || state.uncertain()"
+          >Cancelar solicitud</ion-button
+        >
+        } }
+      </ion-card-content></ion-card
     >
-    } @empty {
-    <p>Aquí podrás seguir tus solicitudes.</p>
-    }
-  </div></ion-content
+    } @empty { @if (!state.error()) {
+    <p>Todavía no tenés solicitudes registradas.</p>
+    } } }
+  </main></ion-content
 >

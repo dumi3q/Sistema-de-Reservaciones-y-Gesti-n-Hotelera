@@ -1,14 +1,20 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Registro } from './registro';
 
 describe('Guest registration preview', () => {
   beforeEach(() =>
-    TestBed.configureTestingModule({ imports: [Registro], providers: [provideRouter([])] }),
+    TestBed.configureTestingModule({
+      imports: [Registro],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    }),
   );
   it('rejects mismatched passwords and does not claim to create an account', async () => {
     const page = TestBed.createComponent(Registro).componentInstance;
     page.form.setValue({
+      username: 'ana.mora',
       names: 'Ana',
       surnames: 'Mora',
       email: 'ana@example.com',
@@ -23,6 +29,7 @@ describe('Guest registration preview', () => {
   it('validates email and minimum password length', () => {
     const page = TestBed.createComponent(Registro).componentInstance;
     page.form.setValue({
+      username: 'ana.mora',
       names: 'Ana',
       surnames: 'Mora',
       email: 'not-an-email',

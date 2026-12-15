@@ -6,3 +6,25 @@
 ion-card {
   margin: 12px 0;
 }
+
+/* Cada línea mantiene cantidades, precio y notas juntos en pantallas pequeñas. */
+.cart-line {
+  padding: 1rem;
+  margin-block: 0.8rem;
+  border: 1px solid #c5d3c9;
+  border-radius: 14px;
+  background: #fffefa;
+}
+.quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.quantity ion-button {
+  min-height: 44px;
+  min-width: 48px;
+}
+ion-footer ion-toolbar {
+  padding-bottom: env(safe-area-inset-bottom);
+}

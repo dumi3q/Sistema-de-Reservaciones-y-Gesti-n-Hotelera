@@ -45,15 +45,34 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                       && (codigo == null || x.Codigo.Contains(codigo))
                       && (filtro.Hasta == null || x.FechaInicio < filtro.Hasta)
                       && (filtro.Desde == null || x.FechaFin > filtro.Desde),
-                    new List<string> { "Cliente.Persona", "ReservacionHabitaciones.Habitacion.Edificio" });
+                    new List<string> { "Cliente.Persona", "ReservacionHabitaciones.Habitacion.Edificio", "ReservacionHabitaciones.Habitacion.TipoHabitacion", "Cuenta" });
 
                 if (!respuesta.Success)
                     return Falla<IEnumerable<TReservacion>, IEnumerable<Reservacione>>(respuesta);
 
+                // Consulta movimientos en lote para que recepción no muestre saldo cero por falta de datos.
+                var cuentaIds = respuesta.Data!.Where(r => r.Cuenta != null).Select(r => r.Cuenta!.Id).ToList();
+                var pagos = await _unidadDeTrabajo.TPago.BuscarAsync(
+                    p => cuentaIds.Contains(p.CuentaId) && p.Estado == (byte)EstadoPago.Aplicado,
+                    new List<string> { "ReversosPagos" });
+                if (!pagos.Success)
+                    return Falla<IEnumerable<TReservacion>, IEnumerable<Pago>>(pagos);
+                var cargos = await _unidadDeTrabajo.TCargoCuenta.BuscarAsync(c => cuentaIds.Contains(c.CuentaId));
+                if (!cargos.Success)
+                    return Falla<IEnumerable<TReservacion>, IEnumerable<CargosCuentum>>(cargos);
+                var pagados = pagos.Data!.GroupBy(p => p.CuentaId)
+                    .ToDictionary(g => g.Key, g => g.Sum(p => p.Monto - p.ReversosPagos.Sum(v => v.Monto)));
+                var cargados = cargos.Data!.GroupBy(c => c.CuentaId).ToDictionary(g => g.Key, g => g.Sum(c => c.Total));
+
                 var datos = respuesta.Data!
                     .OrderByDescending(x => x.FechaInicio)
                     .ThenByDescending(x => x.Id)
-                    .Select(x => Mapear(x, pagado: null, saldo: null, conNoches: false))
+                    .Select(x =>
+                    {
+                        var pagado = x.Cuenta == null ? 0m : pagados.GetValueOrDefault(x.Cuenta.Id);
+                        var saldo = x.Cuenta == null ? 0m : cargados.GetValueOrDefault(x.Cuenta.Id) - pagado;
+                        return Mapear(x, pagado, saldo, conNoches: false);
+                    })
                     .ToList();
 
                 return Respuesta<IEnumerable<TReservacion>>.Ok(datos);

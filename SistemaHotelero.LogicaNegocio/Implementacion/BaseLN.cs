@@ -5,6 +5,7 @@ using SistemaHotelero.Utilitarios;
 
 namespace SistemaHotelero.LogicaNegocio.Implementacion
 {
+    /// <summary>Comparte respuestas, horario y registro de errores sin exponer detalles internos al cliente.</summary>
     public abstract class BaseLN<T>
     {
         protected readonly IUnidadTrabajoEF _unidadDeTrabajo;
@@ -54,10 +55,11 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
         #endregion
 
+        /// <summary>Registra el diagnóstico completo en el servidor y devuelve solo el mensaje del caso de uso.</summary>
         protected Respuesta<TData> Excepcion<TData>(Exception ex, string mensaje)
         {
             _logger.LogError(ex, "{Mensaje}", mensaje);
-            return Respuesta<TData>.Fail(ex.GetBaseException().Message, CodigosRespuesta.Error);
+            return Respuesta<TData>.Fail(mensaje, CodigosRespuesta.Error);
         }
     }
 }

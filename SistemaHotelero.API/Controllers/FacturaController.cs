@@ -140,6 +140,21 @@ public class FacturaController : ControllerBase
             : Ok(DatosFactura(factura));
     }
 
+    /// <summary>Descarga el documento únicamente si el usuario puede consultar esa misma factura.</summary>
+    [HttpGet("{id:int}/Pdf")]
+    public async Task<IActionResult> Pdf(int id, [FromServices] SistemaHotelero.Dominio.InterfazLN.IGeneradorFacturaPdf generador,
+        CancellationToken ct)
+    {
+        var usuarioId = AccesoOperaciones.ObtenerUsuarioId(User);
+        if (usuarioId is null) return Unauthorized();
+        var actor = await AccesoOperaciones.ObtenerAsync(_contexto, usuarioId.Value, ct);
+        if (actor is null) return Forbid();
+        var factura = await _contexto.Facturas.AsNoTracking().Include(f => f.DetalleFacturas)
+            .SingleOrDefaultAsync(f => f.Id == id && (actor.EsAdministrador || f.Cuenta.Cliente.PersonaId == actor.PersonaId), ct);
+        if (factura is null) return NotFound(new { mensaje = "No se encontró la factura." });
+        return File(generador.Generar(factura), "application/pdf", "Factura-" + factura.Numero + ".pdf");
+    }
+
     [HttpPost("Cuenta/{cuentaId:int}/Emitir")]
 
     [ProducesResponseType(201)]

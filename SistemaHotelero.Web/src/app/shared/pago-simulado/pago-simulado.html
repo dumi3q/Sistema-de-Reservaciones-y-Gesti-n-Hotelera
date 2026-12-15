@@ -1,0 +1,101 @@
+<section class="simulation" aria-labelledby="simulation-title">
+  <h2 id="simulation-title">Pagar con tarjeta de prueba</h2>
+  <p class="warning">
+    <strong>Simulación académica.</strong> No se realizan cobros reales. No ingresés tarjetas
+    reales.
+  </p>
+  @if (checking()) {
+    <p role="status">Consultando opciones de pago…</p>
+  }
+  @if (message()) {
+    <p class="feedback" role="status" aria-live="polite">{{ message() }}</p>
+  }
+  @if (enabled()) {
+    <div class="card-preview" aria-label="Vista de tarjeta ficticia">
+      <strong>{{ brand() }}</strong
+      ><span>{{ preview() }}</span
+      ><small>{{ name || 'NOMBRE FICTICIO' }} · {{ expiry || 'MM/AA' }}</small>
+    </div>
+    <p class="card-hint">Elegí una tarjeta ficticia para completar el formulario:</p>
+    <div class="test-cards">
+      @for (card of cards; track card.alias; let index = $index) {
+        <button
+          class="test-button"
+          type="button"
+          [disabled]="busy() || uncertain()"
+          (click)="useCard(index)"
+        >
+          {{ card.brand }} · {{ card.result }}
+        </button>
+      }
+    </div>
+    <form autocomplete="off" (ngSubmit)="pay()">
+      <label for="pay-scope">Importe del pago</label>
+      <select id="pay-scope" name="scope" [(ngModel)]="scope" [disabled]="busy() || uncertain()">
+        @if (deposit() > 0) {
+          <option value="anticipo">Anticipo · {{ deposit() | currency: 'USD' }}</option>
+        }
+        <option value="total">Total pendiente · {{ remaining() | currency: 'USD' }}</option>
+      </select>
+      <label for="pay-name">Nombre ficticio</label
+      ><input
+        id="pay-name"
+        name="name"
+        [(ngModel)]="name"
+        maxlength="80"
+        [disabled]="busy() || uncertain()"
+      />
+      <label for="pay-number">Número de tarjeta de prueba</label
+      ><input
+        id="pay-number"
+        name="number"
+        autocomplete="off"
+        inputmode="numeric"
+        [ngModel]="number()"
+        (ngModelChange)="number.set($event)"
+        maxlength="23"
+        [disabled]="busy() || uncertain()"
+      />
+      <div class="card-fields">
+        <div>
+          <label for="pay-expiry">Vencimiento MM/AA</label
+          ><input
+            id="pay-expiry"
+            name="expiry"
+            [(ngModel)]="expiry"
+            maxlength="5"
+            [disabled]="busy() || uncertain()"
+          />
+        </div>
+        <div>
+          <label for="pay-cvv">CVV ficticio</label
+          ><input
+            id="pay-cvv"
+            name="cvv"
+            autocomplete="off"
+            type="password"
+            inputmode="numeric"
+            [(ngModel)]="cvv"
+            maxlength="4"
+            [disabled]="busy() || uncertain()"
+          />
+        </div>
+      </div>
+      <button class="pay-button" type="submit" [disabled]="busy()">
+        {{
+          busy()
+            ? 'Registrando…'
+            : uncertain()
+              ? 'Reintentar la misma operación'
+              : 'Simular pago y confirmar'
+        }}
+      </button>
+    </form>
+  }
+  <p class="payment-hint">
+    También podés coordinar el pago en efectivo con recepción antes del vencimiento.
+  </p>
+  <a class="pending-link" routerLink="/visitar/mis-reservaciones" [attr.aria-disabled]="busy()"
+    >Dejar pago pendiente y ver mis reservas</a
+  >
+</section>

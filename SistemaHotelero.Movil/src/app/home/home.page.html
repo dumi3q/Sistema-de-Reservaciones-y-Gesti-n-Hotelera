@@ -4,7 +4,9 @@
 <ion-content>
   <div class="page-pad">
     @if (session.active()) {
-    <p class="feedback">Hola, {{ session.name() }} · Sesión de muestra</p>
+    <p class="feedback">
+      Hola, {{ session.name() }} · {{ session.demoMode() ? 'Recorrido de muestra' : 'Sesión iniciada' }}
+    </p>
     }
     <p class="eyebrow">BIENVENIDO A TU ESTADÍA</p>
     <h1>Tu próxima pausa<br />empieza aquí.</h1>
@@ -22,15 +24,18 @@
     <nav class="shortcuts" aria-label="Accesos a tu estadía">
       <a routerLink="/app/bookings" class="shortcut"
         ><span class="tile-symbol" aria-hidden="true">⌂</span><strong>Mis reservas</strong
-        ><span>{{ demo.bookings().length }} en esta sesión</span></a
+        ><span>Consultar estado y saldo</span></a
       >
       <a routerLink="/app/cart" class="shortcut"
         ><span class="tile-symbol" aria-hidden="true">≡</span><strong>Mis pedidos</strong
-        ><span>{{ demo.orders().length }} pedidos · {{ demo.cartCount() }} en carrito</span></a
+        ><span>{{ cart.count() }} productos en carrito · Consultar pedidos</span></a
       >
       <a routerLink="/app/notifications" class="shortcut"
         ><span class="tile-symbol" aria-hidden="true">◉</span><strong>Notificaciones</strong
-        ><span>{{ demo.unread() }} sin leer</span></a
+        ><span
+          >{{ notices.loaded() && !notices.personal() ? notices.unread() + ' sin leer en la última consulta' :
+          'Consultar avisos' }}</span
+        ></a
       >
       <a routerLink="/app/requests" class="shortcut"
         ><span class="tile-symbol" aria-hidden="true">＋</span><strong>Solicitar ayuda</strong
@@ -46,6 +51,7 @@
       ></ion-card
     >
     <ion-button expand="block" fill="clear" routerLink="/app/help">¿Primera visita? Te ayudamos</ion-button>
-    <ion-note class="demo-note">Vista de prueba · Los cambios duran durante esta sesión.</ion-note>
+    @if (session.demoMode()) {
+    <ion-note class="demo-note">Recorrido de muestra. Iniciá sesión para operar con tus datos reales.</ion-note> }
   </div>
 </ion-content>

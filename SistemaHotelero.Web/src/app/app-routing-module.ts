@@ -1,7 +1,10 @@
+import { permissionGuard, sessionGuard, staffGuard } from './core/auth/auth.guards';
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 // Separa la navegación del huésped de la del personal y carga cada pantalla al abrirla.
 const routes: Routes = [
+  { path: 'verificar-correo', redirectTo: 'login', pathMatch: 'full' },
+  { path: 'recuperar-acceso', redirectTo: 'login', pathMatch: 'full' },
   { path: 'login', loadComponent: () => import('./login/login').then((module) => module.Login) },
   {
     path: 'registro',
@@ -22,33 +25,40 @@ const routes: Routes = [
       },
       {
         path: 'confirmar-reserva',
+        canActivate: [sessionGuard],
         loadComponent: () =>
           import('./confirmar-reserva/confirmar-reserva').then((module) => module.ConfirmarReserva),
       },
       {
         path: 'pago-reserva',
+        canActivate: [sessionGuard],
         loadComponent: () =>
           import('./pago-reserva/pago-reserva').then((module) => module.PagoReserva),
       },
       {
         path: 'mis-facturas/:id',
+        canActivate: [sessionGuard],
         loadComponent: () => import('./facturas/facturas').then((module) => module.Facturas),
       },
       {
         path: 'mis-facturas',
+        canActivate: [sessionGuard],
         loadComponent: () => import('./facturas/facturas').then((module) => module.Facturas),
       },
       {
         path: 'mi-perfil',
+        canActivate: [sessionGuard],
         loadComponent: () => import('./mi-perfil/mi-perfil').then((module) => module.MiPerfil),
       },
       {
         path: 'mis-solicitudes',
+        canActivate: [sessionGuard],
         loadComponent: () =>
           import('./solicitudes/solicitudes').then((module) => module.Solicitudes),
       },
       {
         path: 'mis-pedidos',
+        canActivate: [sessionGuard],
         loadComponent: () =>
           import('./pedidos-habitacion/pedidos-habitacion').then(
             (module) => module.PedidosHabitacion,
@@ -56,6 +66,7 @@ const routes: Routes = [
       },
       {
         path: 'mis-reservaciones',
+        canActivate: [sessionGuard],
         loadComponent: () =>
           import('./mis-reservaciones/mis-reservaciones').then((module) => module.MisReservaciones),
       },
@@ -76,21 +87,35 @@ const routes: Routes = [
     ],
   },
   {
-    // Rutas del panel de prueba con datos de demostración.
+    // Rutas del personal, autorizadas también en cada endpoint del servidor.
     path: 'explorar',
+    canActivate: [staffGuard],
     loadComponent: () => import('./layout/layout').then((module) => module.Layout),
     children: [
       {
         path: 'inicio',
+        canActivate: [permissionGuard],
+        data: { permissions: ['ESTADIAS.GESTIONAR'] },
         loadComponent: () => import('./dashboard/dashboard').then((module) => module.Dashboard),
       },
       {
+        path: 'reservaciones/nueva',
+        canActivate: [permissionGuard],
+        data: { permissions: ['Reservaciones.Gestionar', 'Clientes.Gestionar'] },
+        loadComponent: () =>
+          import('./editar-reserva/editar-reserva').then((module) => module.EditarReserva),
+      },
+      {
         path: 'reservaciones/editar/:id',
+        canActivate: [permissionGuard],
+        data: { permissions: ['Reservaciones.Gestionar', 'Clientes.Gestionar'] },
         loadComponent: () =>
           import('./editar-reserva/editar-reserva').then((module) => module.EditarReserva),
       },
       {
         path: 'reservaciones',
+        canActivate: [permissionGuard],
+        data: { permissions: ['Reservaciones.Gestionar'] },
         loadComponent: () =>
           import('./reservaciones/reservaciones').then((module) => module.Reservaciones),
       },
@@ -101,6 +126,8 @@ const routes: Routes = [
       },
       {
         path: 'reportes',
+        canActivate: [permissionGuard],
+        data: { permissions: ['REPORTES.VER'] },
         loadComponent: () => import('./reportes/reportes').then((module) => module.Reportes),
       },
       {
@@ -111,10 +138,14 @@ const routes: Routes = [
       },
       {
         path: 'estadias',
+        canActivate: [permissionGuard],
+        data: { permissions: ['Reservaciones.Gestionar', 'Estadias.Gestionar'] },
         loadComponent: () => import('./estadias/estadias').then((module) => module.Estadias),
       },
       {
         path: 'huespedes',
+        canActivate: [permissionGuard],
+        data: { permissions: ['Clientes.Gestionar'] },
         loadComponent: () => import('./huespedes/huespedes').then((module) => module.Huespedes),
       },
       {
@@ -127,6 +158,8 @@ const routes: Routes = [
           { path: '', redirectTo: 'habitaciones', pathMatch: 'full' },
           {
             path: 'habitaciones',
+            canActivate: [permissionGuard],
+            data: { permissions: ['HABITACIONES.GESTIONAR'] },
             loadComponent: () =>
               import('./administrar-habitaciones/administrar-habitaciones').then(
                 (module) => module.AdministrarHabitaciones,
@@ -134,6 +167,8 @@ const routes: Routes = [
           },
           {
             path: 'tarifas',
+            canActivate: [permissionGuard],
+            data: { permissions: ['HABITACIONES.GESTIONAR'] },
             loadComponent: () =>
               import('./administrar-tarifas/administrar-tarifas').then(
                 (module) => module.AdministrarTarifas,
@@ -141,10 +176,14 @@ const routes: Routes = [
           },
           {
             path: 'auditoria',
+            canActivate: [permissionGuard],
+            data: { administratorOnly: true },
             loadComponent: () => import('./auditoria/auditoria').then((module) => module.Auditoria),
           },
           {
             path: 'configuracion',
+            canActivate: [permissionGuard],
+            data: { administratorOnly: true },
             loadComponent: () =>
               import('./configuracion-general/configuracion-general').then(
                 (module) => module.ConfiguracionGeneral,
@@ -152,6 +191,8 @@ const routes: Routes = [
           },
           {
             path: 'accesos',
+            canActivate: [permissionGuard],
+            data: { administratorOnly: true },
             loadComponent: () =>
               import('./administrar-accesos/administrar-accesos').then(
                 (module) => module.AdministrarAccesos,
@@ -159,12 +200,19 @@ const routes: Routes = [
           },
           {
             path: 'menu',
+            canActivate: [permissionGuard],
+            data: { administratorOnly: true },
             loadComponent: () =>
               import('./administrar-menu/administrar-menu').then(
                 (module) => module.AdministrarMenu,
               ),
           },
         ],
+      },
+      {
+        path: 'caja/facturas',
+        data: { staff: true },
+        loadComponent: () => import('./facturas/facturas').then((module) => module.Facturas),
       },
       {
         path: 'caja/factura/:id',
@@ -177,24 +225,35 @@ const routes: Routes = [
       },
       {
         path: 'restaurante/reservas',
-        data: { staff: true },
+        canActivate: [permissionGuard],
+        data: { staff: true, permissions: ['PEDIDOS.GESTIONAR'] },
         loadComponent: () =>
           import('./reservas-mesa/reservas-mesa').then((module) => module.ReservasMesa),
       },
       {
+        path: 'restaurante/comanda/:id',
+        canActivate: [permissionGuard],
+        data: { permissions: ['PEDIDOS.GESTIONAR'] },
+        loadComponent: () => import('./comanda-mesa/comanda-mesa').then((m) => m.ComandaMesa),
+      },
+      {
         path: 'restaurante/habitaciones',
-        data: { staff: true },
+        canActivate: [permissionGuard],
+        data: { modality: 1, permissions: ['PEDIDOS.GESTIONAR'] },
         loadComponent: () =>
-          import('./pedidos-habitacion/pedidos-habitacion').then(
-            (module) => module.PedidosHabitacion,
-          ),
+          import('./cola-pedidos/cola-pedidos').then((module) => module.ColaPedidos),
       },
       {
         path: 'restaurante/pedidos',
-        loadComponent: () => import('./pedidos/pedidos').then((module) => module.Pedidos),
+        canActivate: [permissionGuard],
+        data: { modality: 2, permissions: ['PEDIDOS.GESTIONAR'] },
+        loadComponent: () =>
+          import('./cola-pedidos/cola-pedidos').then((module) => module.ColaPedidos),
       },
       {
         path: 'restaurante',
+        canActivate: [permissionGuard],
+        data: { permissions: ['PEDIDOS.GESTIONAR'] },
         loadComponent: () =>
           import('./restaurante/restaurante').then((module) => module.Restaurante),
       },

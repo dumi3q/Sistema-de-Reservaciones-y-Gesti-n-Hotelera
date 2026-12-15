@@ -24,3 +24,12 @@ Elegir una habitación o pedir desde el menú conduce a `/login`.
 `/explorar/inicio` es un dashboard de demostración del personal, con datos ficticios.
 No representa una sesión autenticada ni sustituye la autorización de la futura API.
 La fotografía y las estadísticas no pertenecen a un hotel real.
+
+
+## Fotografías sintéticas de habitaciones y amenidades (15 diciembre 2026)
+
+Generadas con la herramienta integrada image_gen, no con CLI. Copias WebP locales en `public/images` y `SistemaHotelero.Movil/src/assets/images`. No corresponden a un hotel real y la galería las identifica como referencias generadas con IA.
+
+Conjunto de prompts: fotografía arquitectónica realista, sin personas, logos ni texto, con luz natural y paleta crema, madera y verde bosque. Habitación simple: una cama queen y escritorio; doble: dos camas separadas; suite: cama king, sofá y balcón; amenidad jacuzzi: baño de piedra y madera con bañera junto a una ventana; amenidad minibar: refrigerador compacto abierto con bebidas sin marcas y cafetera.
+
+Archivos: room-simple.webp, room-double.webp, room-suite.webp, amenity-jacuzzi.webp, amenity-minibar.webp. Las fotos del catálogo se conservan si existen; las referencias de jacuzzi y minibar aparecen solo si la amenidad está asignada. No se modifican precios, capacidad ni disponibilidad.

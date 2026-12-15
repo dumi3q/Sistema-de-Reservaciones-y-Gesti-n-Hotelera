@@ -1,63 +1,61 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import { RestaurantTable } from '../core/demo/demo.models';
+import { SalonApiService } from '../core/restaurante/salon-api.service';
+import type { SalonTable } from '../../../../ContratosFrontend/salon.models';
 import { Restaurante } from './restaurante';
 
-describe('Restaurant attention preview', () => {
-  const waiting: RestaurantTable = {
-    id: 'R1',
-    seats: 4,
-    area: 'Restaurante',
-    status: 'Por tomar orden',
-    guest: 'Ana',
-    people: 3,
-    minutes: 8,
-    order: [],
-  };
-  beforeEach(() =>
-    TestBed.configureTestingModule({ imports: [Restaurante], providers: [provideRouter([])] }),
-  );
-
-  it('updates the order state and counters without altering other tables', () => {
-    const page = TestBed.createComponent(Restaurante).componentInstance;
-    const free: RestaurantTable = {
-      ...waiting,
-      id: 'P1',
-      area: 'Piscina',
-      status: 'Libre',
-      people: 0,
-      guest: '',
-    };
-    page.tables.set([{ ...waiting }, free]);
-    expect(page.needsAttention()).toBe(1);
-    const hotel = TestBed.inject(HotelDemoService);
-    expect(hotel.advanceTable(waiting.id)).toBeNull();
-    page.tables.set([{ ...waiting, order: [{ name: 'Casado con pollo', quantity: 3 }] }, free]);
-    expect(hotel.advanceTable(waiting.id)).toBe('En preparación');
-    expect(page.count('En preparación')).toBe(1);
-    expect(page.needsAttention()).toBe(0);
-    expect(page.tables()[1]).toEqual(free);
-    expect(page.tables()[0].order[0].quantity).toBe(3);
+describe('Mapa real del salón', () => {
+  const waiting = {
+    id: 31,
+    numero: 'R1',
+    capacidad: 4,
+    ubicacion: 1,
+    estado: 'Por tomar orden',
+    personas: 3,
+    minutos: 8,
+    cuentaIds: [],
+    saldo: 0,
+    reservacionMesaId: 80,
+    clienteNombre: 'Titular',
+  } as SalonTable;
+  const api = { map: vi.fn() };
+  beforeEach(() => {
+    api.map.mockReset();
+    TestBed.configureTestingModule({
+      imports: [Restaurante],
+      providers: [provideRouter([]), { provide: SalonApiService, useValue: api }],
+    });
   });
-
-  it('uses alert cards to filter globally and toggles the active filter off', () => {
+  it('cuenta atención y comensales sin sumar reservas que aún no llegaron', () => {
     const page = TestBed.createComponent(Restaurante).componentInstance;
-    page.tables.set([{ ...waiting }]);
+    page.tables.set([
+      waiting,
+      { ...waiting, id: 32, estado: 'Reservada', personas: 4 },
+      { ...waiting, id: 33, estado: 'Listo para servir' },
+      { ...waiting, id: 34, estado: 'Libre', personas: 0 },
+    ]);
+    expect(page.needsAttention()).toBe(2);
+    expect(page.people()).toBe(6);
+    expect(page.count('Libre')).toBe(1);
+  });
+  it('los avisos filtran globalmente y vuelven a mostrar todos al pulsar de nuevo', () => {
+    const page = TestBed.createComponent(Restaurante).componentInstance;
+    page.tables.set([waiting]);
     page.chooseArea('Piscina');
     page.showStatus('Por tomar orden');
     expect(page.area()).toBe('Todas las áreas');
-    expect(page.statusFilter()).toBe('Por tomar orden');
     expect(page.filteredTables()).toHaveLength(1);
     page.showStatus('Por tomar orden');
     expect(page.statusFilter()).toBe('Todos');
   });
-  it('clears the detail when filters hide the selected table', () => {
+  it('limpia selección y mesas si falla una lectura para no mostrar disponibilidad falsa', async () => {
     const page = TestBed.createComponent(Restaurante).componentInstance;
-    page.tables.set([{ ...waiting }]);
-    page.chooseTable(waiting);
-    page.chooseArea('Piscina');
-    expect(page.filteredTables()).toHaveLength(0);
+    page.tables.set([waiting]);
+    page.selectedId.set(31);
+    api.map.mockRejectedValue({ status: 0 });
+    await page.load();
+    expect(page.tables()).toEqual([]);
     expect(page.selected()).toBeNull();
+    expect(page.error()).toContain('conectar');
   });
 });

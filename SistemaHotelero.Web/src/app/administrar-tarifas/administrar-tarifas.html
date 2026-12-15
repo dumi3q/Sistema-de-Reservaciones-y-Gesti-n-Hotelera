@@ -1,126 +1,342 @@
-<section class="page" aria-labelledby="tariff-title">
+<section
+  class="page"
+  aria-labelledby="tariff-title"
+  [attr.aria-busy]="state.loading() || state.busy()"
+>
   <header class="page-heading">
     <div>
-      <h1 id="tariff-title">Tipos y reglas de tarifa</h1>
-      <p>Actualiza los tipos de habitación y programa ajustes a la tarifa base.</p>
+      <p class="eyebrow">ADMINISTRACIÓN</p>
+      <h1 id="tariff-title">Tipos y tarifas</h1>
+      <p>
+        Los cambios aplican a nuevas cotizaciones. Las reservas existentes conservan sus precios.
+      </p>
     </div>
+    <button class="action secondary" (click)="load()" [disabled]="state.loading() || state.busy()">
+      Actualizar tarifas
+    </button>
   </header>
   <app-admin-nav />
-  <p class="demo-note-inline">
-    Configuración de prueba. La regla activa más reciente que coincida con la fecha de entrada se
-    aplica a toda la estadía nueva.
-  </p>
-  <div class="tariff-grid">
-    <form class="reception-panel form-fields" (submit)="$event.preventDefault(); saveType()">
-      <h2>Tipos de habitación</h2>
-      <label class="field"
-        >Tipo
-        <select #type [value]="selected()" (change)="chooseType(type.value)">
-          <option value="">Selecciona un tipo</option>
-          @for (item of types(); track item) {
-            <option [value]="item">{{ item }}</option>
-          }
-        </select>
-      </label>
-      @if (selected()) {
-        <label class="field"
-          >Nombre<input
-            #nameInput
-            required
-            maxlength="60"
-            [value]="name()"
-            (input)="name.set(nameInput.value)"
-        /></label>
-        <label class="field"
-          >Capacidad de adultos<input
-            #capacityInput
-            type="number"
-            required
-            min="1"
-            max="4"
-            [value]="capacity()"
-            (input)="capacity.set(capacityInput.valueAsNumber)"
-        /></label>
-        <button class="action primary" type="submit">Guardar tipo</button>
-      }
-    </form>
-    <form class="reception-panel form-fields" (submit)="$event.preventDefault(); saveRule()">
-      <h2>{{ rule().id ? 'Editar regla' : 'Nueva regla' }}</h2>
-      <label class="field"
-        >Nombre<input
-          #label
-          required
-          maxlength="60"
-          [value]="rule().label"
-          (input)="patchRule({ label: label.value })"
-      /></label>
-      <label class="field"
-        >Aplica a
-        <select #scope [value]="rule().type" (change)="patchRule({ type: scope.value })">
-          <option value="">Todos los tipos</option>
-          @for (item of types(); track item) {
-            <option [value]="item">{{ item }}</option>
-          }
-        </select>
-      </label>
-      <div class="number-fields">
-        <label class="field"
-          >Desde<input
-            #start
-            type="date"
-            required
-            [value]="rule().start"
-            (input)="patchRule({ start: start.value })"
-        /></label>
-        <label class="field"
-          >Hasta (sin incluir)<input
-            #end
-            type="date"
-            required
-            [value]="rule().end"
-            (input)="patchRule({ end: end.value })"
-        /></label>
-      </div>
-      <label class="field"
-        >Ajuste (%)<input
-          #adjust
-          type="number"
-          required
-          min="-90"
-          max="300"
-          [value]="rule().adjustment"
-          (input)="patchRule({ adjustment: adjust.valueAsNumber })"
-      /></label>
-      <label class="check"
-        ><input
-          #enabled
-          type="checkbox"
-          [checked]="rule().active"
-          (change)="patchRule({ active: enabled.checked })"
-        />
-        Regla activa</label
-      >
-      <button class="action primary" type="submit">Guardar regla</button>
-    </form>
-  </div>
-  <p class="notice" role="status">{{ message() }}</p>
-  @if (error()) {
-    <p class="form-error" role="alert">{{ error() }}</p>
-  }
-  <section class="reception-panel" aria-label="Reglas guardadas">
-    @for (item of hotel.tariffs(); track item.id) {
-      <article class="record tariff-row">
-        <div>
-          <strong>{{ item.label }}</strong
-          ><small>{{ item.type || 'Todos los tipos' }} · {{ item.start }} a {{ item.end }}</small>
-        </div>
-        <span>{{ item.adjustment }} % · {{ item.active ? 'Activa' : 'Inactiva' }}</span>
-        <button class="action secondary" type="button" (click)="rule.set({ ...item })">
-          Editar regla
-        </button>
-      </article>
-    } @empty {
-      <p class="empty">Todavía no hay reglas. Usa el formulario para programar un ajuste.</p>
+  @if (!state.allowed()) {
+    <p role="alert">Tu cuenta no tiene permiso para administrar tarifas.</p>
+  } @else {
+    @if (state.error()) {
+      <p class="inventory-feedback error" role="alert">{{ state.error() }}</p>
     }
-  </section>
+    @if (state.notice()) {
+      <p class="inventory-feedback" role="status">{{ state.notice() }}</p>
+    }
+    <div class="inventory-tabs" aria-label="Secciones de tarifas">
+      <button
+        [class.active]="tab() === 'Tipos'"
+        [attr.aria-pressed]="tab() === 'Tipos'"
+        (click)="tab.set('Tipos'); query.set(''); page.set(1)"
+        [disabled]="state.busy()"
+      >
+        Tipos de habitación</button
+      ><button
+        [class.active]="tab() === 'Reglas'"
+        [attr.aria-pressed]="tab() === 'Reglas'"
+        (click)="tab.set('Reglas'); query.set(''); page.set(1)"
+        [disabled]="state.busy()"
+      >
+        Reglas de precios
+      </button>
+    </div>
+    <div class="work-grid inventory-grid">
+      <section class="reception-panel work-pane" aria-label="Catálogo de tarifas">
+        <div class="work-heading admin-filters">
+          <button
+            class="action primary"
+            (click)="tab() === 'Tipos' ? chooseType() : chooseRule()"
+            [disabled]="!state.ready() || state.busy() || state.uncertain()"
+          >
+            {{ tab() === 'Tipos' ? 'Nuevo tipo' : 'Nueva regla' }}</button
+          ><label class="field"
+            >Buscar<input
+              #search
+              type="search"
+              [value]="query()"
+              (input)="query.set(search.value); page.set(1)"
+              placeholder="Nombre"
+          /></label>
+        </div>
+        <div class="work-scroll" tabindex="0" role="region" aria-label="Resultados de tarifas">
+          @if (state.loading()) {
+            <app-skeleton [height]="220" />
+          } @else if (tab() === 'Tipos') {
+            @for (item of types(); track item.id) {
+              <button
+                class="work-choice"
+                (click)="chooseType(item)"
+                [attr.aria-pressed]="typeId() === item.id"
+                [disabled]="state.busy()"
+              >
+                <span
+                  ><strong>{{ item.nombre }}</strong
+                  ><small
+                    >{{ item.capacidadMaxima }} personas ·
+                    {{ item.activo ? 'Activo' : 'Inactivo' }}</small
+                  ></span
+                ><span>{{ item.precioBasePorNoche | currency: 'USD' }}</span>
+              </button>
+            } @empty {
+              @if (!state.error()) {
+                <p class="empty">Sin tipos con este filtro.</p>
+              }
+            }
+          } @else {
+            @for (item of rules(); track item.id) {
+              <button
+                class="work-choice"
+                (click)="chooseRule(item)"
+                [attr.aria-pressed]="ruleId() === item.id"
+                [disabled]="state.busy()"
+              >
+                <span
+                  ><strong>{{ item.nombre }}</strong
+                  ><small
+                    >{{ item.tipoHabitacionNombre || 'Todos los tipos' }} ·
+                    {{ item.activo ? 'Activa' : 'Inactiva' }}</small
+                  ></span
+                ><span
+                  >{{ item.valor }}{{ item.tipoAjuste === 1 ? '%' : ' USD'
+                  }}<small>Prioridad {{ item.prioridad }}</small></span
+                >
+              </button>
+            } @empty {
+              @if (!state.error()) {
+                <p class="empty">Sin reglas con este filtro.</p>
+              }
+            }
+          }
+        </div>
+        <nav class="work-footer" aria-label="Páginas de tarifas">
+          <button class="action secondary" (click)="page.set(page() - 1)" [disabled]="page() <= 1">
+            Anterior</button
+          ><span>{{ page() }} / {{ pages() }}</span
+          ><button
+            class="action secondary"
+            (click)="page.set(page() + 1)"
+            [disabled]="page() >= pages()"
+          >
+            Siguiente
+          </button>
+        </nav>
+      </section>
+      <section class="reception-panel work-pane" aria-label="Editor de tarifas">
+        <div class="work-heading">
+          <h2>
+            {{
+              tab() === 'Tipos'
+                ? typeId()
+                  ? 'Editar tipo de habitación'
+                  : 'Nuevo tipo de habitación'
+                : ruleId()
+                  ? 'Editar regla'
+                  : 'Nueva regla'
+            }}
+          </h2>
+        </div>
+        @if (state.loading()) {
+          <app-skeleton [height]="320" />
+        } @else {
+          <div
+            class="work-scroll inventory-editor"
+            tabindex="0"
+            role="region"
+            aria-label="Formulario de tarifas"
+          >
+            @if (tab() === 'Tipos') {
+              <form [formGroup]="form" (ngSubmit)="saveType()">
+                <fieldset [disabled]="!state.ready() || state.busy() || state.uncertain()">
+                  <label class="field"
+                    >Nombre del tipo<input formControlName="nombre" maxlength="60" required
+                  /></label>
+                  <label class="field"
+                    >Descripción<textarea
+                      formControlName="descripcion"
+                      maxlength="500"
+                      rows="3"
+                      required
+                    ></textarea>
+                  </label>
+                  <div class="number-fields">
+                    <label class="field"
+                      >Máximo de adultos<input
+                        type="number"
+                        formControlName="capacidadAdultos"
+                        min="1"
+                        max="255"
+                        step="1"
+                        required /></label
+                    ><label class="field"
+                      >Máximo de niños<input
+                        type="number"
+                        formControlName="capacidadNinos"
+                        min="0"
+                        max="255"
+                        step="1"
+                        required /></label
+                    ><label class="field"
+                      >Capacidad máxima total<input
+                        type="number"
+                        formControlName="capacidadMaxima"
+                        min="1"
+                        max="255"
+                        step="1"
+                        required /></label
+                    ><label class="field"
+                      >Personas incluidas en tarifa base<input
+                        type="number"
+                        formControlName="ocupacionBase"
+                        min="1"
+                        max="255"
+                        step="1"
+                        required
+                    /></label>
+                  </div>
+                  <p>
+                    La capacidad total no puede superar adultos más niños. La ocupación base debe
+                    caber en esa capacidad.
+                  </p>
+                  <div class="number-fields">
+                    <label class="field"
+                      >Tarifa base por noche (USD)<input
+                        type="number"
+                        formControlName="precioBasePorNoche"
+                        min="0.01"
+                        step="0.01"
+                        required /></label
+                    ><label class="field"
+                      >Persona adicional por noche (USD)<input
+                        type="number"
+                        formControlName="precioPersonaAdicional"
+                        min="0"
+                        step="0.01"
+                        required
+                    /></label>
+                  </div>
+                  <button class="action primary" type="submit">
+                    {{ state.busy() ? 'Guardando…' : 'Guardar tipo y tarifas' }}
+                  </button>
+                </fieldset>
+              </form>
+              @if (typeId()) {
+                @for (item of state.types(); track item.id) {
+                  @if (item.id === typeId()) {
+                    <p>
+                      Estado: <strong>{{ item.activo ? 'Activo' : 'Inactivo' }}</strong>
+                    </p>
+                    <button
+                      class="action secondary"
+                      (click)="toggleType(item)"
+                      [disabled]="!state.ready() || state.busy() || state.uncertain()"
+                    >
+                      {{ item.activo ? 'Desactivar tipo' : 'Reactivar tipo' }}
+                    </button>
+                  }
+                }
+              }
+            } @else {
+              <form [formGroup]="rule" (ngSubmit)="saveRule()">
+                <fieldset [disabled]="!state.ready() || state.busy() || state.uncertain()">
+                  <label class="field"
+                    >Nombre de la regla<input formControlName="nombre" maxlength="100" required
+                  /></label>
+                  <label class="field"
+                    >Aplicar a<select formControlName="tipoHabitacionId">
+                      <option [ngValue]="0">Todos los tipos</option>
+                      @for (item of state.types(); track item.id) {
+                        <option [ngValue]="item.id">
+                          {{ item.nombre }}{{ item.activo ? '' : ' (inactivo)' }}
+                        </option>
+                      }
+                    </select></label
+                  >
+                  <label class="field"
+                    >Modalidad<select formControlName="tipo">
+                      <option [ngValue]="1">Temporada por fechas</option>
+                      <option [ngValue]="2">Día de la semana</option>
+                    </select></label
+                  >
+                  @if (rule.controls.tipo.value === 1) {
+                    <div class="number-fields">
+                      <label class="field"
+                        >Primera noche<input
+                          type="date"
+                          formControlName="fechaInicio"
+                          aria-required="true" /></label
+                      ><label class="field"
+                        >Última noche incluida<input
+                          type="date"
+                          formControlName="fechaFin"
+                          aria-required="true"
+                      /></label>
+                    </div>
+                    <p>
+                      En temporadas ambas fechas están incluidas. Puede aplicarse a una sola noche.
+                    </p>
+                  } @else {
+                    <label class="field"
+                      >Día de la semana<select formControlName="diaSemana">
+                        @for (day of weekdays; track day; let index = $index) {
+                          <option [ngValue]="index + 1">{{ day }}</option>
+                        }
+                      </select></label
+                    >
+                  }
+                  <label class="field"
+                    >Tipo de ajuste<select formControlName="tipoAjuste">
+                      <option [ngValue]="1">Porcentaje</option>
+                      <option [ngValue]="2">Monto fijo por noche (USD)</option>
+                    </select></label
+                  >
+                  <div class="number-fields">
+                    <label class="field"
+                      >{{
+                        rule.controls.tipoAjuste.value === 1
+                          ? 'Ajuste (%)'
+                          : 'Ajuste por noche (USD)'
+                      }}<input type="number" formControlName="valor" step="0.01" required /></label
+                    ><label class="field"
+                      >Prioridad<input
+                        type="number"
+                        formControlName="prioridad"
+                        step="1"
+                        min="-2147483647"
+                        max="2147483647"
+                        required
+                    /></label>
+                  </div>
+                  <p>
+                    Un valor negativo es una rebaja. Los porcentajes permiten de -100 a 500. Si
+                    coinciden reglas, gana la de mayor prioridad; no se suman.
+                  </p>
+                  <button class="action primary" type="submit">
+                    {{ state.busy() ? 'Guardando…' : 'Guardar regla' }}
+                  </button>
+                </fieldset>
+              </form>
+              @if (ruleId()) {
+                @for (item of state.rules(); track item.id) {
+                  @if (item.id === ruleId()) {
+                    <p>
+                      Estado: <strong>{{ item.activo ? 'Activa' : 'Inactiva' }}</strong>
+                    </p>
+                    <button
+                      class="action secondary"
+                      (click)="toggleRule(item)"
+                      [disabled]="!state.ready() || state.busy() || state.uncertain()"
+                    >
+                      {{ item.activo ? 'Desactivar regla' : 'Reactivar regla' }}
+                    </button>
+                  }
+                }
+              }
+            }
+          </div>
+        }
+      </section>
+    </div>
+  }
 </section>

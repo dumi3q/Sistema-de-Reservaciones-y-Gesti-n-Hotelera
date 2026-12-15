@@ -63,13 +63,13 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 "Error al listar solicitudes.");
         }
 
-        public async Task<Respuesta<IEnumerable<TSolicitudServicio>>> ListarAsignadasAsync(int usuarioId)
+        public async Task<Respuesta<IEnumerable<TSolicitudServicio>>> ListarAsignadasAsync(int usuarioId, bool incluirCerradas = false)
         {
             var asignada = (byte)EstadoSolicitud.Asignada;
             var enProceso = (byte)EstadoSolicitud.EnProceso;
 
             return await BuscarAsync(
-                x => x.AsignadoAusuarioId == usuarioId && (x.Estado == asignada || x.Estado == enProceso),
+                x => x.AsignadoAusuarioId == usuarioId && (incluirCerradas || x.Estado == asignada || x.Estado == enProceso),
                 "Error al listar las solicitudes asignadas.");
         }
 
@@ -138,7 +138,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                     return Falla<TSolicitudServicio>(
                         "Solo puede pedir servicio para la habitación donde está hospedado.", CodigosRespuesta.NoPermitido);
 
-                var usuario = await _unidadDeTrabajo.TUsuario.ObtenerEntidadAsync(x => x.Id == usuarioId);
+                var usuario = await _unidadDeTrabajo.TUsuario.ObtenerEntidadAsync(x => x.Id == usuarioId && x.Activo);
                 if (!usuario.Success)
                     return Falla<TSolicitudServicio, Usuario>(usuario);
 
@@ -232,7 +232,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
         {
             var activa = (byte)EstadoEstadia.Activa;
             var respuesta = await _unidadDeTrabajo.TEstadia.ObtenerEntidadAsync(
-                x => x.Estado == activa && x.ReservacionHabitacion.HabitacionId == habitacionId,
+                x => x.Estado == activa && x.CheckOutRealUtc == null && x.ReservacionHabitacion.HabitacionId == habitacionId,
                 new List<string> { "ReservacionHabitacion.Reservacion.Cliente" });
 
             return respuesta.Success
@@ -253,6 +253,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                     return actual.Error!;
 
                 var solicitud = actual.Data!;
+                if (!VersionCoincide(solicitud, datos.VersionEsperada))
+                    return Falla<TSolicitudServicio>("La solicitud cambió. Actualizá antes de continuar.", CodigosRespuesta.Conflicto);
+
                 var estado = (EstadoSolicitud)solicitud.Estado;
 
                 if (estado is not (EstadoSolicitud.Pendiente or EstadoSolicitud.Asignada))
@@ -260,11 +263,13 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                         $"Solo se asignan solicitudes pendientes o ya asignadas (estado actual: {estado}).",
                         CodigosRespuesta.Conflicto);
 
-                var asignado = await _unidadDeTrabajo.TUsuario.ObtenerEntidadAsync(x => x.Id == datos.AsignadoAUsuarioId);
+                var asignado = await _unidadDeTrabajo.TUsuario.ObtenerEntidadAsync(x => x.Id == datos.AsignadoAUsuarioId && x.Activo
+                    && x.Rols.Any(r => r.Activo && (r.Nombre == "Administrador"
+                        || r.Permisos.Any(p => p.Codigo == "SOLICITUDES.ATENDER"))));
                 if (!asignado.Success)
                     return Falla<TSolicitudServicio, Usuario>(asignado);
                 if (asignado.Data == null || !asignado.Data.Activo)
-                    return Falla<TSolicitudServicio>("El usuario a asignar no existe o está inactivo.");
+                    return Falla<TSolicitudServicio>("Elegí personal activo con permiso para atender solicitudes.");
 
                 if (solicitud.AsignadoAusuarioId == datos.AsignadoAUsuarioId)
                     return Falla<TSolicitudServicio>("La solicitud ya está asignada a ese usuario.");
@@ -283,7 +288,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             }
         }
 
-        public async Task<Respuesta<TSolicitudServicio>> IniciarAsync(int solicitudId, int usuarioId)
+        public async Task<Respuesta<TSolicitudServicio>> IniciarAsync(int solicitudId, int usuarioId, string? versionEsperada = null)
         {
             try
             {
@@ -292,6 +297,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                     return actual.Error!;
 
                 var solicitud = actual.Data!;
+                if (!VersionCoincide(solicitud, versionEsperada))
+                    return Falla<TSolicitudServicio>("La solicitud cambió. Actualizá antes de continuar.", CodigosRespuesta.Conflicto);
+
 
                 if (solicitud.Estado != (byte)EstadoSolicitud.Asignada)
                     return Falla<TSolicitudServicio>(
@@ -311,7 +319,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             }
         }
 
-        public async Task<Respuesta<TSolicitudServicio>> CompletarAsync(int solicitudId, string? comentario, int usuarioId)
+        public async Task<Respuesta<TSolicitudServicio>> CompletarAsync(int solicitudId, string? comentario, int usuarioId, string? versionEsperada = null)
         {
             try
             {
@@ -324,6 +332,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                     return actual.Error!;
 
                 var solicitud = actual.Data!;
+                if (!VersionCoincide(solicitud, versionEsperada))
+                    return Falla<TSolicitudServicio>("La solicitud cambió. Actualizá antes de continuar.", CodigosRespuesta.Conflicto);
+
 
                 if (solicitud.Estado != (byte)EstadoSolicitud.EnProceso)
                     return Falla<TSolicitudServicio>(
@@ -344,7 +355,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             }
         }
 
-        public async Task<Respuesta<TSolicitudServicio>> CancelarAsync(int solicitudId, string? motivo, int usuarioId, bool esPersonal)
+        public async Task<Respuesta<TSolicitudServicio>> CancelarAsync(int solicitudId, string? motivo, int usuarioId, bool esPersonal, string? versionEsperada = null)
         {
             try
             {
@@ -357,6 +368,9 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                     return actual.Error!;
 
                 var solicitud = actual.Data!;
+                if (!VersionCoincide(solicitud, versionEsperada))
+                    return Falla<TSolicitudServicio>("La solicitud cambió. Actualizá antes de continuar.", CodigosRespuesta.Conflicto);
+
                 var estado = (EstadoSolicitud)solicitud.Estado;
 
                 if (!esPersonal && solicitud.SolicitadoPorUsuarioId != usuarioId)
@@ -416,6 +430,10 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             return await ObtenerAsync(solicitud.Id);
         }
 
+        /// <summary>Compara la versión que vio la pantalla con la fila actual antes de cambiar su estado.</summary>
+        private static bool VersionCoincide(SolicitudesServicio solicitud, string? version)
+            => version == null || version == Convert.ToBase64String(solicitud.RowVersion);
+
         private static string? Limpiar(string? texto)
             => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
@@ -432,6 +450,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             return new TSolicitudServicio
             {
                 Id = s.Id,
+                Version = Convert.ToBase64String(s.RowVersion),
                 HabitacionId = s.HabitacionId,
                 Habitacion = s.Habitacion != null ? $"{s.Habitacion.Edificio?.Codigo}-{s.Habitacion.Numero}" : null,
                 EstadiaId = s.EstadiaId,

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +16,7 @@ namespace SistemaHotelero.API.Controllers;
 [Authorize]
 [Route("api/[controller]")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+/// <summary>Administra cuentas con validación del administrador vigente y transacciones para conservar el acceso al sistema.</summary>
 public class UsuariosController : ControllerBase
 {
     private readonly HotelContext _contexto;
@@ -29,13 +30,21 @@ public class UsuariosController : ControllerBase
     public async Task<IActionResult> Listar(
         CancellationToken cancellationToken,
         [FromQuery, Range(1, int.MaxValue / 100)] int pagina = 1,
-        [FromQuery, Range(1, 100)] int tamanoPagina = 20)
+        [FromQuery, Range(1, 100)] int tamanoPagina = 20,
+        [FromQuery, StringLength(100)] string? buscar = null,
+        [FromQuery] bool soloActivos = false)
     {
         var rechazo = await VerificarAdministradorAsync(cancellationToken);
         if (rechazo is not null)
             return rechazo;
 
-        var consulta = _contexto.Usuarios.AsNoTracking();
+        var texto = buscar?.Trim();
+        var consulta = _contexto.Usuarios.AsNoTracking()
+            .Where(usuario => !soloActivos || usuario.Activo);
+        if (!string.IsNullOrEmpty(texto))
+            consulta = consulta.Where(usuario => usuario.NombreUsuario.Contains(texto)
+                || usuario.Email.Contains(texto) || usuario.Persona.Nombres.Contains(texto)
+                || usuario.Persona.Apellidos.Contains(texto));
         var total = await consulta.CountAsync(cancellationToken);
         var usuarios = await consulta
             .OrderBy(usuario => usuario.NombreUsuario)
@@ -48,6 +57,7 @@ public class UsuariosController : ControllerBase
                 usuario.PersonaId,
                 usuario.NombreUsuario,
                 usuario.Email,
+                NombreCompleto = usuario.Persona.Nombres + " " + usuario.Persona.Apellidos,
                 usuario.Activo,
                 Roles = usuario.Rols
                     .OrderBy(rol => rol.Nombre)
@@ -75,9 +85,29 @@ public class UsuariosController : ControllerBase
 
             var rolIds = solicitud.RolIds.Distinct().ToArray();
 
-            if (!await _contexto.Personas.AnyAsync(
-                persona => persona.Id == solicitud.PersonaId, cancellationToken))
-                return NotFound(new { mensaje = "No se encontró la persona indicada." });
+            if ((solicitud.PersonaId is null) == (solicitud.NuevaPersona is null))
+                return BadRequest(new { mensaje = "Elegí una persona existente o completá los datos de una nueva persona." });
+
+            Persona? persona;
+            if (solicitud.PersonaId is int personaId)
+            {
+                persona = await _contexto.Personas.SingleOrDefaultAsync(p => p.Id == personaId, cancellationToken);
+                if (persona is null)
+                    return NotFound(new { mensaje = "No se encontró la persona indicada." });
+                if (await _contexto.Usuarios.AnyAsync(u => u.PersonaId == personaId, cancellationToken))
+                    return Conflict(new { mensaje = "La persona ya tiene una cuenta de usuario." });
+            }
+            else
+            {
+                var nueva = solicitud.NuevaPersona!;
+                persona = new Persona
+                {
+                    Nombres = nueva.Nombres.Trim(),
+                    Apellidos = nueva.Apellidos.Trim(),
+                    Telefono = string.IsNullOrWhiteSpace(nueva.Telefono) ? null : nueva.Telefono.Trim(),
+                    EmailContacto = solicitud.Email.Trim()
+                };
+            }
 
             var roles = await _contexto.Roles
                 .Where(rol => rol.Activo && rolIds.Contains(rol.Id))
@@ -88,7 +118,7 @@ public class UsuariosController : ControllerBase
 
             var usuario = new Usuario
             {
-                PersonaId = solicitud.PersonaId,
+                Persona = persona,
                 NombreUsuario = solicitud.NombreUsuario.Trim(),
                 Email = solicitud.Email.Trim(),
                 Activo = true,
@@ -151,8 +181,9 @@ public class UsuariosController : ControllerBase
                 return NotFound(new { mensaje = "No se encontró el usuario." });
 
             var rolIds = solicitud.RolIds.Distinct().ToArray();
+            var existentes = usuario.Rols.Select(rol => rol.Id).ToArray();
             var roles = await _contexto.Roles
-                .Where(rol => rol.Activo && rolIds.Contains(rol.Id))
+                .Where(rol => rolIds.Contains(rol.Id) && (rol.Activo || existentes.Contains(rol.Id)))
                 .ToListAsync(cancellationToken);
 
             if (roles.Count != rolIds.Length)
@@ -300,10 +331,40 @@ public class UsuariosController : ControllerBase
         return esAdministrador ? null : Forbid();
     }
 
+    /// <summary>Busca personas sin cuenta, sin exponer documentos ni obligar al formulario a inventar un identificador.</summary>
+    [HttpGet("PersonasDisponibles")]
+    public async Task<IActionResult> PersonasDisponibles(CancellationToken cancellationToken,
+        [FromQuery, StringLength(100)] string buscar = "",
+        [FromQuery, Range(1, int.MaxValue / 20)] int pagina = 1)
+    {
+        var rechazo = await VerificarAdministradorAsync(cancellationToken);
+        if (rechazo is not null) return rechazo;
+        var texto = buscar.Trim();
+        var consulta = _contexto.Personas.AsNoTracking().Where(p => p.Usuario == null);
+        if (texto.Length > 0) consulta = consulta.Where(p => p.Nombres.Contains(texto) || p.Apellidos.Contains(texto));
+        var total = await consulta.CountAsync(cancellationToken);
+        var personas = await consulta.OrderBy(p => p.Nombres).ThenBy(p => p.Id).Skip((pagina - 1) * 20).Take(20)
+            .Select(p => new { p.Id, p.Nombres, p.Apellidos }).ToListAsync(cancellationToken);
+        return Ok(new { pagina, total, personas });
+    }
+
+    /// <summary>Datos mínimos de una persona nueva; se guarda junto a su cuenta en la misma transacción.</summary>
+    public sealed class NuevaPersonaSolicitud
+    {
+        [Required, StringLength(100)]
+        public string Nombres { get; set; } = string.Empty;
+        [Required, StringLength(100)]
+        public string Apellidos { get; set; } = string.Empty;
+        [StringLength(30)]
+        public string? Telefono { get; set; }
+    }
+
     public sealed class CrearUsuarioSolicitud
     {
         [Range(1, int.MaxValue)]
-        public int PersonaId { get; set; }
+        public int? PersonaId { get; set; }
+
+        public NuevaPersonaSolicitud? NuevaPersona { get; set; }
 
         [Required]
         [StringLength(50)]

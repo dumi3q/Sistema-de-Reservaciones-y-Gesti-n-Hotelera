@@ -8,6 +8,7 @@ using SistemaHotelero.Utilitarios;
 
 namespace SistemaHotelero.LogicaNegocio.Implementacion
 {
+    /// <summary>Gestiona tipos y precios mediante la unidad de trabajo; protege capacidades ya comprometidas en reservas.</summary>
     public class TipoHabitacionLN : BaseLN<TipoHabitacionLN>, ITipoHabitacionLN
     {
         public TipoHabitacionLN(
@@ -95,6 +96,18 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
                 if (!validacion.Success)
                     return validacion;
 
+                // Una reducción de capacidad no puede dejar fuera a personas de reservas vigentes.
+                var hoy = HoyHotel();
+                var incompatibles = await _unidadDeTrabajo.TReservacionNoche.ContarAsync(
+                    x => x.Activa && x.Fecha >= hoy && x.ReservacionHabitacion.Habitacion.TipoHabitacionId == datos.Id
+                        && (x.ReservacionHabitacion.Adultos > datos.CapacidadAdultos
+                            || x.ReservacionHabitacion.Ninos > datos.CapacidadNinos
+                            || x.ReservacionHabitacion.Adultos + x.ReservacionHabitacion.Ninos > datos.CapacidadMaxima));
+                if (!incompatibles.Success)
+                    return Falla<TTipoHabitacion, int?>(incompatibles);
+                if (incompatibles.Data > 0)
+                    return Falla<TTipoHabitacion>("La capacidad propuesta no permite alojar reservas vigentes. Reubicá esas reservas antes de reducirla.", CodigosRespuesta.Conflicto);
+
                 var entidad = actual.Data;
                 var activo = entidad.Activo;
                 _mapper.Map(datos, entidad);
@@ -152,7 +165,7 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
             if (datos.CapacidadAdultos < 1)
                 return Falla<TTipoHabitacion>("Debe admitir al menos un adulto.");
 
-            if (datos.CapacidadMaxima > datos.CapacidadAdultos + datos.CapacidadNinos)
+            if (datos.CapacidadMaxima < 1 || datos.CapacidadMaxima > datos.CapacidadAdultos + datos.CapacidadNinos)
                 return Falla<TTipoHabitacion>("La capacidad máxima no puede superar adultos + niños.");
 
             if (datos.OcupacionBase < 1 || datos.OcupacionBase > datos.CapacidadMaxima)
@@ -163,6 +176,12 @@ namespace SistemaHotelero.LogicaNegocio.Implementacion
 
             if (datos.PrecioPersonaAdicional < 0)
                 return Falla<TTipoHabitacion>("El precio por persona adicional no puede ser negativo.");
+
+            if (decimal.Round(datos.PrecioBasePorNoche, 2) != datos.PrecioBasePorNoche
+                || decimal.Round(datos.PrecioPersonaAdicional, 2) != datos.PrecioPersonaAdicional
+                || datos.PrecioBasePorNoche > 9999999999999999.99m
+                || datos.PrecioPersonaAdicional > 9999999999999999.99m)
+                return Falla<TTipoHabitacion>("Los precios admiten hasta dos decimales y deben caber en el importe de la base de datos.");
 
             var duplicado = await _unidadDeTrabajo.TTipoHabitacion.ContarAsync(
                 x => x.Nombre == datos.Nombre && (idActual == null || x.Id != idActual));

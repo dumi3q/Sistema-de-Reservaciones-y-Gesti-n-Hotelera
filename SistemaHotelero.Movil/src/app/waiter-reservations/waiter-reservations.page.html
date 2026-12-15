@@ -1,0 +1,55 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Mesas" /></ion-buttons
+    ><ion-title>Agenda del restaurante</ion-title></ion-toolbar
+  ></ion-header
+><ion-content
+  ><main class="page-pad">
+    <h1>Reservas de mesas</h1>
+    <p>Horarios de Costa Rica.</p>
+    <ion-input
+      type="date"
+      label="Fecha de la agenda"
+      labelPlacement="stacked"
+      [value]="day()"
+      [disabled]="state.busy()||state.loading()"
+      (ionChange)="day.set($event.detail.value||'');page.set(1);load()"
+    /><ion-button fill="outline" [disabled]="state.busy()||state.loading()" (click)="load()"
+      >Actualizar agenda</ion-button
+    >
+    @if(state.error()){
+    <p class="field-error" role="alert">{{state.error()}}</p>
+    }@if(state.message()){
+    <p class="feedback" role="status">{{state.message()}}</p>
+    }@if(state.uncertain()){
+    <p role="alert">Actualizá la agenda antes de otra acción.</p>
+    } @if(state.loading()){<app-view-state state="loading" />}@else{@for(item of state.bookings();track
+    item.reservacionMesaId){
+    <article class="agenda-card">
+      <h2>Mesa {{item.mesa}} · #{{item.reservacionMesaId}}</h2>
+      <p>{{item.clienteNombre}} · {{item.cantidadPersonas}} personas</p>
+      <p>{{item.fechaInicioUtc|date:'dd/MM HH:mm':'-0600'}} — {{item.fechaFinUtc|date:'HH:mm':'-0600'}}</p>
+      <p>{{states[item.estado]}}</p>
+      @if(item.observaciones){
+      <p>{{item.observaciones}}</p>
+      }@if(item.estado===1&&current(item)){<ion-button
+        [disabled]="state.busy()||state.uncertain()"
+        (click)="confirm(item)"
+        >Registrar llegada</ion-button
+      >}@if(item.estado===2){<ion-button [routerLink]="['/app/waiter/tables',item.mesaId]"
+        >Ver mesa y pedidos</ion-button
+      ><ion-button fill="outline" [disabled]="state.busy()||state.uncertain()" (click)="confirm(item)"
+        >Finalizar visita</ion-button
+      >}
+    </article>
+    }@empty{<app-view-state state="empty" (retry)="load()" title="Sin reservas para este día" />}
+    <div class="two-fields">
+      <ion-button fill="outline" [disabled]="page()===1||state.busy()" (click)="paginate(-1)">Anterior</ion-button
+      ><ion-button fill="outline" [disabled]="state.bookings().length<20||state.busy()" (click)="paginate(1)"
+        >Siguiente</ion-button
+      >
+    </div>
+    <p>Página {{page()}}</p>
+    }
+  </main></ion-content
+>

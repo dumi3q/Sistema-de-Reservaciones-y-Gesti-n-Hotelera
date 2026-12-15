@@ -59,6 +59,23 @@ public class ReservacionController(
         return this.Responder(await _disponibilidadLN.CotizarAsync(solicitud));
     }
 
+    /// <summary>Cotiza una edición sin escribir ni liberar noches en la base.</summary>
+    [HttpPost("CotizarModificacion/{id:int}")]
+    public async Task<IActionResult> CotizarModificacion(int id, [FromBody] clsSolicitudReserva solicitud)
+    {
+        if (!await PuedeAcceder(id))
+            return Forbid();
+
+        var reserva = await _reservacionLN.ObtenerAsync(id);
+        if (!reserva.Success)
+            return this.Responder(reserva);
+        if (reserva.Data!.Estado is not (1 or 2))
+            return Conflict(new { mensaje = "Solo se cotizan cambios de reservas pendientes o confirmadas." });
+
+        solicitud.ClienteId = reserva.Data.ClienteId;
+        return this.Responder(await _disponibilidadLN.CotizarAsync(solicitud, id));
+    }
+
     // Queda PendientePago; el anticipo se paga en la cuenta que devuelve (CuentaId)
     [HttpPost("Crear")]
     public async Task<IActionResult> Crear([FromBody] clsSolicitudReserva solicitud)

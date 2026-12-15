@@ -13,6 +13,7 @@ namespace SistemaHotelero.API.Controllers;
 [Authorize]
 [Route("api/[controller]")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+/// <summary>Consulta cobros y producción del restaurante por fecha local, con acceso reservado al administrador.</summary>
 public class ReportesController : ControllerBase
 {
     private const byte EstadoFacturaEmitida = 1;
@@ -45,15 +46,34 @@ public class ReportesController : ControllerBase
             await using var transaccion = await _contexto.Database
                 .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
-            var totalCobrado = await _contexto.Pagos
-                .Where(pago => pago.Estado == (byte)EstadoPago.Aplicado
-                    && pago.FechaPagoUtc >= inicioUtc && pago.FechaPagoUtc < finUtc)
-                .SumAsync(pago => (decimal?)pago.Monto, cancellationToken) ?? 0m;
-
-            var totalDevuelto = await _contexto.ReversosPagos
-                .Where(reverso => reverso.Pago.Estado == (byte)EstadoPago.Aplicado
-                    && reverso.FechaUtc >= inicioUtc && reverso.FechaUtc < finUtc)
-                .SumAsync(reverso => (decimal?)reverso.Monto, cancellationToken) ?? 0m;
+            // Costa Rica usa UTC-6 todo el año. La fecha agrupada es la del hotel, no la del servidor.
+            var pagos = await _contexto.Pagos
+                .Where(p => p.Estado == (byte)EstadoPago.Aplicado && p.FechaPagoUtc >= inicioUtc && p.FechaPagoUtc < finUtc)
+                .GroupBy(p => new { Fecha = p.FechaPagoUtc.AddHours(-6).Date, p.MetodoPago })
+                .Select(g => new { g.Key.Fecha, g.Key.MetodoPago, Cantidad = g.Count(), Monto = g.Sum(p => p.Monto) })
+                .ToListAsync(cancellationToken);
+            var reversos = await _contexto.ReversosPagos
+                .Where(r => r.Pago.Estado == (byte)EstadoPago.Aplicado && r.FechaUtc >= inicioUtc && r.FechaUtc < finUtc)
+                .GroupBy(r => new { Fecha = r.FechaUtc.AddHours(-6).Date, r.Pago.MetodoPago })
+                .Select(g => new { g.Key.Fecha, g.Key.MetodoPago, Monto = g.Sum(r => r.Monto) })
+                .ToListAsync(cancellationToken);
+            var totalCobrado = pagos.Sum(p => p.Monto);
+            var totalDevuelto = reversos.Sum(r => r.Monto);
+            var porMetodo = pagos.Select(p => p.MetodoPago).Union(reversos.Select(r => r.MetodoPago)).OrderBy(m => m)
+                .Select(m => new
+                {
+                    metodoPago = m,
+                    cantidad = pagos.Where(p => p.MetodoPago == m).Sum(p => p.Cantidad),
+                    cobrado = pagos.Where(p => p.MetodoPago == m).Sum(p => p.Monto),
+                    devuelto = reversos.Where(r => r.MetodoPago == m).Sum(r => r.Monto)
+                }).ToList();
+            var porDia = Enumerable.Range(0, hasta.DayNumber - desde.DayNumber + 1).Select(i => desde.AddDays(i))
+                .Select(d => new
+                {
+                    fecha = d,
+                    cobrado = pagos.Where(p => DateOnly.FromDateTime(p.Fecha) == d).Sum(p => p.Monto),
+                    devuelto = reversos.Where(r => DateOnly.FromDateTime(r.Fecha) == d).Sum(r => r.Monto)
+                }).ToList();
 
             var totalFacturado = await _contexto.Facturas
                 .Where(factura => factura.Estado == EstadoFacturaEmitida
@@ -69,7 +89,9 @@ public class ReportesController : ControllerBase
                 totalCobrado,
                 totalDevuelto,
                 cobroNeto = totalCobrado - totalDevuelto,
-                totalFacturado
+                totalFacturado,
+                porMetodo,
+                porDia
             });
         }
         catch (SqlException error) when (error.Number == 1205)
@@ -143,7 +165,7 @@ public class ReportesController : ControllerBase
     private static (DateTime InicioUtc, DateTime FinUtc)? ObtenerPeriodoUtc(
         DateOnly desde, DateOnly hasta)
     {
-        if (desde == default || hasta < desde || hasta == DateOnly.MaxValue)
+        if (desde == default || hasta < desde || hasta == DateOnly.MaxValue || hasta.DayNumber - desde.DayNumber >= 366)
             return null;
 
         var zonaHotel = ObtenerZonaHotel();

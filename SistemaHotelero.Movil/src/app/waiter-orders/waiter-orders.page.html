@@ -1,44 +1,52 @@
 <ion-header
   ><ion-toolbar
-    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Volver" /></ion-buttons
-    ><ion-title>Comandas del turno</ion-title></ion-toolbar
+    ><ion-buttons slot="start"><ion-back-button defaultHref="/app/waiter" text="Mesas" /></ion-buttons
+    ><ion-title>Comandas y entregas</ion-title></ion-toolbar
   ></ion-header
 ><ion-content
   ><main class="page-pad">
-    <p class="eyebrow">ATENCIÓN DEL RESTAURANTE</p>
-    <h1>Comandas a mano.</h1>
-    <p class="feedback">
-      {{ work.ready() }} {{ work.ready() === 1 ? 'comanda lista' : 'comandas listas' }} para servir.
-    </p>
-    <ion-select
-      label="Mostrar"
-      labelPlacement="stacked"
-      interface="action-sheet"
-      [value]="selectedFilter()"
-      (ionChange)="filter.set($event.detail.value)"
-    >
-      @for (item of ['Activas','Listo','Confirmado','En preparación','Entregado','Cancelado','Todas']; track item) {
-      <ion-select-option [value]="item">{{ item }}</ion-select-option> }</ion-select
-    >
-    @for (order of visible(); track order.id) {
-    <ion-card
-      ><ion-card-content
-        ><div class="between">
-          <h2>{{ order.tableId }}</h2>
-          <ion-badge [color]="order.status === 'Listo' ? 'warning' : 'primary'">{{ order.status }}</ion-badge>
-        </div>
-        <p>{{ order.id }} · {{ order.created | date:'HH:mm' }} · {{ work.total(order.lines) | currency:'USD' }}</p>
-        <ion-button expand="block" fill="outline" [routerLink]="['/app/waiter/orders',order.id]"
-          >Ver comanda</ion-button
-        ></ion-card-content
-      ></ion-card
-    >
-    } @empty {
-    <div class="empty-state">
-      <h2>No hay comandas con este filtro</h2>
-      <p>Las comandas nuevas aparecerán aquí al enviarlas.</p>
-      <ion-button fill="outline" (click)="filter.set('Todas')">Ver todas</ion-button>
+    <h1>{{modality()===1?'Pedidos a habitación':'Comandas de mesas'}}</h1>
+    <div class="two-fields">
+      <ion-select
+        label="Servicio"
+        interface="action-sheet"
+        [value]="modality()"
+        [disabled]="state.loading()"
+        (ionChange)="mode(+$event.detail.value)"
+        ><ion-select-option [value]="2">Mesas</ion-select-option
+        ><ion-select-option [value]="1">Habitaciones</ion-select-option></ion-select
+      ><ion-select
+        label="Estado del pedido"
+        interface="action-sheet"
+        [value]="filter()"
+        [disabled]="state.loading()"
+        (ionChange)="status(+$event.detail.value)"
+        ><ion-select-option [value]="0">Todos</ion-select-option>@for(id of [1,2,3,4,5,6,7];track id){<ion-select-option
+          [value]="id"
+          >{{states[id]}}</ion-select-option
+        >}</ion-select
+      >
     </div>
+    @if(reservation()){
+    <p>Visita #{{reservation()}}</p>
+    }
+    <ion-button fill="outline" [disabled]="state.loading()" (click)="load()">Actualizar pedidos</ion-button>
+    @if(state.error()){
+    <p class="field-error" role="alert">{{state.error()}}</p>
+    } @if(state.loading()){<app-view-state state="loading" />}@else{ @for(order of state.orders();track order.id){
+    <article class="work-card">
+      <h2>Pedido #{{order.id}}</h2>
+      <ion-badge [color]="order.estadoPedido===4?'success':'primary'">{{states[order.estadoPedido]}}</ion-badge>
+      <p>{{order.ubicacionEntrega||'Consultar instrucciones de entrega'}}</p>
+      <p>{{order.fechaPedidoUtc|date:'short':'-0600'}} · {{order.total|currency:'USD'}}</p>
+      <ion-button expand="block" [routerLink]="['/app/waiter/orders',order.id]">Revisar y gestionar pedido</ion-button>
+    </article>
+    }@empty{<app-view-state state="empty" (retry)="load()" title="No hay pedidos para este filtro" />}
+    <div class="two-fields">
+      <ion-button fill="outline" [disabled]="page()===1" (click)="paginate(-1)">Anterior</ion-button
+      ><ion-button fill="outline" [disabled]="state.orders().length<20" (click)="paginate(1)">Siguiente</ion-button>
+    </div>
+    <p>Página {{page()}}</p>
     }
   </main></ion-content
 >

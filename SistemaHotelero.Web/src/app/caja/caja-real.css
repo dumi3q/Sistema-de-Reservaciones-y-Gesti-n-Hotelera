@@ -1,0 +1,91 @@
+.cash-grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.7fr);
+  gap: 1rem;
+  align-items: start;
+}
+.cash-panel {
+  padding: 1.25rem;
+}
+.account-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 65vh;
+  overflow: auto;
+  margin-top: 1rem;
+}
+.account-card {
+  text-align: left;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.account-card.selected {
+  background: #e4eee7;
+  border-color: var(--forest);
+}
+.cash-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-block: 1rem;
+}
+.cash-form .full {
+  grid-column: 1 / -1;
+}
+.cash-panel dl {
+  display: grid;
+  gap: 0.55rem;
+}
+.cash-panel dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cash-panel dd {
+  margin: 0;
+  font-weight: 600;
+}
+.payment-row {
+  border-top: 1px solid var(--border);
+  padding-block: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.cash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.8rem;
+}
+@media (max-width: 850px) {
+  .cash-grid {
+    grid-template-columns: 1fr;
+  }
+  .account-list {
+    max-height: 230px;
+  }
+}
+@media (max-width: 500px) {
+  .cash-form {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .account-list,
+  .cash-form,
+  .cash-actions,
+  .no-print {
+    display: none;
+  }
+  .cash-grid {
+    display: block;
+  }
+}

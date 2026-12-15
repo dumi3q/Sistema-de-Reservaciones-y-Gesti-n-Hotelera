@@ -1,3 +1,4 @@
+﻿using SistemaHotelero.Dominio.InterfazLN;
 ﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -27,12 +28,14 @@ public class CuentaController : ControllerBase
     private const byte EstadoPagoAplicado = 1;
 
     private readonly HotelContext _contexto;
+    private readonly IConfirmacionAnticipoLN _confirmacionAnticipo;
 
-    public CuentaController(HotelContext contexto)
+    public CuentaController(HotelContext contexto, IConfirmacionAnticipoLN confirmacionAnticipo)
 
     {
 
         _contexto = contexto;
+        _confirmacionAnticipo = confirmacionAnticipo;
 
     }
 
@@ -180,6 +183,7 @@ public class CuentaController : ControllerBase
                 item.MetodoPago,
                 item.Monto,
                 item.Estado,
+                Simulado = item.Referencia != null && item.Referencia.StartsWith("SIMULACION:"),
                 TotalReversos = item.ReversosPagos.Sum(reverso => (decimal?)reverso.Monto) ?? 0m
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -197,6 +201,7 @@ public class CuentaController : ControllerBase
             pago.Monto,
             pago.Estado,
             pago.TotalReversos,
+            pago.Simulado,
             montoNeto = pago.Estado == EstadoPagoAplicado ? pago.Monto - pago.TotalReversos : 0m
         });
     }
@@ -343,6 +348,19 @@ public class CuentaController : ControllerBase
 
                 return NotFound(new { mensaje = "No se encontró la cuenta." });
 
+            // Una reserva cancelada, finalizada o vencida no admite pagos nuevos.
+            var reserva = await _contexto.Reservaciones.AsNoTracking()
+                .Where(r => r.Cuenta != null && r.Cuenta.Id == id)
+                .Select(r => new { r.Estado, r.FechaExpiracionPendienteUtc })
+                .SingleOrDefaultAsync(cancellationToken);
+            var ahoraPago = DateTime.UtcNow;
+            if (reserva is not null && (reserva.Estado == (byte)EstadoReservacion.Cancelada
+                || reserva.Estado == (byte)EstadoReservacion.Finalizada
+                || (reserva.Estado == (byte)EstadoReservacion.PendientePago
+                    && reserva.FechaExpiracionPendienteUtc < ahoraPago)))
+                return Conflict(new { mensaje = "La reserva está cancelada, finalizada o vencida. Revisá su estado antes de registrar el pago." });
+            pago.FechaPagoUtc = ahoraPago;
+
             if (!cuenta.Abierta)
 
                 return Conflict(new { mensaje = "La cuenta está cerrada." });
@@ -392,6 +410,8 @@ public class CuentaController : ControllerBase
             _contexto.Pagos.Add(pago);
 
             await _contexto.SaveChangesAsync(cancellationToken);
+            // El pago y la confirmación del anticipo se confirman o revierten juntos.
+            await _confirmacionAnticipo.IntentarAsync(id, usuarioId, pago.FechaPagoUtc, cancellationToken);
             AuditoriaServicio.RegistrarExito(_contexto, User, "REGISTRAR", "Pago", pago.Id);
             await _contexto.SaveChangesAsync(cancellationToken);
 

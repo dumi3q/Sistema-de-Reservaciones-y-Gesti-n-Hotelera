@@ -1,0 +1,138 @@
+.simulation {
+  padding: 1.2rem;
+  border: 1px solid #aebcaf;
+  border-radius: 1rem;
+  background: #fffdf8;
+  color: #233c30;
+  margin: 1rem 0;
+}
+.warning {
+  padding: 0.85rem;
+  background: #fff2d4;
+  border-left: 4px solid #976523;
+  color: #493410;
+}
+.card-preview {
+  display: grid;
+  gap: 1.2rem;
+  padding: 1.4rem;
+  max-width: 25rem;
+  min-height: 10rem;
+  background: linear-gradient(125deg, #304b3d, #53735e);
+  color: white;
+  border-radius: 1rem;
+  box-shadow: 0 6px 15px #304b3d20;
+}
+.card-preview span {
+  font-size: clamp(1rem, 4vw, 1.35rem);
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+}
+.card-preview small {
+  text-transform: uppercase;
+}
+.test-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+form {
+  display: grid;
+  gap: 0.65rem;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+input,
+select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 0.75rem;
+  border: 1px solid #82998c;
+  border-radius: 0.6rem;
+  font: inherit;
+  color: #233c30;
+  background: white;
+}
+.card-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.test-button,
+.pay-button {
+  padding: 0.8rem;
+  border: 1px solid #748f7b;
+  border-radius: 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+.test-button {
+  background: #eef4ee;
+  color: #294b3d;
+}
+.pay-button {
+  background: #304b3d;
+  color: white;
+  min-height: 48px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.feedback {
+  padding: 0.85rem;
+  background: #e5efe6;
+  border-left: 4px solid #41694e;
+}
+.pending-link {
+  display: inline-block;
+  padding: 0.8rem 0;
+  color: #294b3d;
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 3px solid #a47732;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card-preview {
+    transition: background 180ms ease;
+  }
+}
+
+@media (min-width: 800px) {
+  .simulation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+  h2,
+  .warning,
+  .feedback,
+  .payment-hint,
+  .pending-link {
+    grid-column: 1 / -1;
+  }
+  .card-preview {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .card-hint {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .test-cards {
+    grid-column: 1;
+    grid-row: 6;
+    align-content: start;
+  }
+  form {
+    grid-column: 2;
+    grid-row: 4 / span 3;
+  }
+}

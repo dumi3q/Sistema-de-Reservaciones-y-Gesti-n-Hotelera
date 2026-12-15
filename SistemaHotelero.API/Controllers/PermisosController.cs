@@ -13,6 +13,7 @@ namespace SistemaHotelero.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PermisosController : ControllerBase
 {
     private readonly HotelContext _contexto;
@@ -30,7 +31,8 @@ public class PermisosController : ControllerBase
             return Unauthorized();
 
         var puedeListar = await _contexto.Usuarios.AnyAsync(usuario =>
-            usuario.Id == usuarioId.Value && usuario.Activo &&
+            usuario.Id == usuarioId.Value && usuario.Activo
+                && (usuario.BloqueadoHastaUtc == null || usuario.BloqueadoHastaUtc <= DateTime.UtcNow) &&
             usuario.Rols.Any(rol => rol.Activo && (rol.Nombre == "Administrador"
                 || rol.Permisos.Any(permiso => permiso.Codigo == "PRUEBA.LISTAR"))),
             cancellationToken);

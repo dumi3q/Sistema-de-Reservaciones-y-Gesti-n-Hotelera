@@ -1,126 +1,153 @@
-<section class="page" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="payment-title">
   <header class="page-heading">
     <div>
-      <h1>Método de pago</h1>
-      <p>Completa el paso de pago de tu reserva de prueba.</p>
+      <p class="eyebrow">TU ESTADÍA</p>
+      <h1 id="payment-title">Anticipo y pagos</h1>
+      <p>Consulta los pagos registrados por el hotel y sus comprobantes.</p>
     </div>
-    <a class="action secondary" routerLink="/visitar/confirmar-reserva" [queryParams]="params"
-      >Volver al resumen</a
-    >
+    <a class="action secondary" routerLink="/visitar/mis-reservaciones">Mis reservas</a>
   </header>
-  <p class="demo-note-inline">
-    Pago simulado. Usa una tarjeta de ejemplo y evita introducir datos reales.
-  </p>
-  @if (loading()) {
-    <div class="payment-grid" role="status" aria-label="Cargando pago">
-      <app-skeleton [height]="420" /><app-skeleton [height]="270" />
-    </div>
-  } @else if (available() && room(); as selected) {
+  @if (state.error()) {
+    <p class="form-error" role="alert">{{ state.error() }}</p>
+    <button class="action secondary" (click)="refresh()">Volver a consultar</button>
+  }
+  @if (state.loading()) {
+    <app-skeleton [height]="180" />
+  } @else if (state.booking(); as booking) {
     <div class="payment-grid">
-      <form
-        class="reception-panel payment-panel"
-        (submit)="$event.preventDefault(); submit()"
-        autocomplete="off"
-        novalidate
-      >
-        <h2>Datos de la tarjeta</h2>
-        <div class="examples" role="group" aria-label="Tarjetas de ejemplo">
-          @for (example of examples; track example.brand) {
-            <button class="action secondary" type="button" (click)="useExample(example.number)">
-              Probar {{ example.brand }}
-            </button>
+      <article class="reception-panel">
+        <h2>{{ booking.codigo }} · {{ status(booking.estado) }}</h2>
+        <p>
+          {{ booking.fechaInicio | date: 'dd/MM/yyyy' : 'UTC' }} —
+          {{ booking.fechaFin | date: 'dd/MM/yyyy' : 'UTC' }}
+        </p>
+        <dl>
+          <div>
+            <dt>Total presupuestado de hospedaje</dt>
+            <dd>{{ booking.total | currency: 'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Pagos netos registrados</dt>
+            <dd>{{ state.balance()?.pagosNetos ?? 0 | currency: 'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Pendiente del presupuesto de hospedaje</dt>
+            <dd>{{ state.estimatedRemaining() | currency: 'USD' }}</dd>
+          </div>
+        </dl>
+        @if (booking.estado === 1) {
+          <p class="notice">
+            Anticipo pendiente: <strong>{{ state.depositDue() | currency: 'USD' }}</strong
+            >.
+          </p>
+          <p>
+            Coordiná el pago con recepción. Indicá el código {{ booking.codigo }}. El hotel lo
+            registrará cuando lo haya recibido y verificado.
+          </p>
+          @if (booking.fechaExpiracionPendienteUtc) {
+            <p>Plazo: {{ booking.fechaExpiracionPendienteUtc | date: 'dd/MM/yyyy HH:mm' }}.</p>
           }
-        </div>
-        <label class="field"
-          >Número de tarjeta
-          <input
-            #cardNumber
-            inputmode="numeric"
-            [value]="formattedNumber()"
-            (input)="setNumber(cardNumber)"
-            placeholder="0000 0000 0000 0000"
-            maxlength="23"
-          />
-        </label>
-        <label class="field"
-          >Nombre del titular
-          <input
-            #cardHolder
-            [value]="holder()"
-            (input)="holder.set(cardHolder.value)"
-            placeholder="Huésped de prueba"
-            maxlength="60"
-          />
-        </label>
-        <div class="payment-fields">
-          <label class="field"
-            >Vencimiento (MM/AA)
-            <input
-              #cardExpiry
-              inputmode="numeric"
-              [value]="expiry()"
-              (input)="expiry.set(cardExpiry.value)"
-              placeholder="MM/AA"
-              maxlength="5"
-            />
-          </label>
-          <label class="field"
-            >Código de seguridad
-            <input
-              #cardCode
-              type="password"
-              inputmode="numeric"
-              [value]="code()"
-              (input)="code.set(cardCode.value)"
-              placeholder="•••"
-              maxlength="4"
-            />
-          </label>
-        </div>
-        <button class="action primary" type="submit" [disabled]="saving()">
-          Confirmar reserva de prueba
-        </button>
-        @if (error()) {
-          <p class="payment-error" role="alert">{{ error() }}</p>
+        } @else if (booking.estado === 2) {
+          <p class="notice" role="status">
+            Reserva confirmada. Puedes consultar aquí el comprobante del anticipo.
+          </p>
+        } @else if (booking.estado === 5) {
+          <p>Reserva cancelada. Consulta con recepción cualquier devolución pendiente.</p>
         }
-      </form>
-
-      <aside>
-        <div
-          class="card-preview"
-          [attr.data-brand]="brand()"
-          aria-label="Vista previa de la tarjeta"
-        >
-          <div class="card-header">
-            <span>HotelHub</span><strong aria-live="polite">{{ brand() }}</strong>
+        <p>
+          Los cargos contables del hospedaje se generan al hacer check-in; el anticipo puede
+          aparecer antes como saldo a favor.
+        </p>
+        <p>
+          Saldo de cuenta: {{ state.balance()?.saldo ?? 0 | currency: 'USD' }}. Un saldo negativo
+          representa saldo a tu favor.
+        </p>
+        @if (booking.estado === 1 && state.depositDue() === 0) {
+          <button
+            class="action primary"
+            [disabled]="state.confirming()"
+            (click)="state.confirmCovered()"
+          >
+            Confirmar reserva con anticipo cubierto
+          </button>
+        }
+        <button class="action primary" type="button" (click)="refresh()">
+          Actualizar estado del pago
+        </button>
+      </article>
+      <article class="reception-panel">
+        <h2>Historial de pagos</h2>
+        @for (payment of state.payments(); track payment.id) {
+          <div class="payment-row">
+            <p>
+              <strong>{{ payment.monto | currency: 'USD' }}</strong> ·
+              {{ method(payment.metodoPago) }}<br />{{
+                payment.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm'
+              }}
+              · {{ paymentStatus(payment) }}
+            </p>
+            <button
+              class="action secondary"
+              [disabled]="state.receiptLoading()"
+              (click)="state.showReceipt(payment.id)"
+            >
+              Ver comprobante {{ payment.id }}
+            </button>
           </div>
-          <span class="chip" aria-hidden="true"></span>
-          <div class="card-digits" aria-hidden="true">
-            •••• &nbsp; •••• &nbsp; •••• &nbsp;
-            {{ number().length >= 15 ? number().slice(-4) : '••••' }}
-          </div>
-          <div class="card-header">
-            <span>{{ holder() || 'Nombre del titular' }}</span
-            ><span>{{ expiry() || 'MM/AA' }}</span>
-          </div>
+        } @empty {
+          <p>Aún no hay pagos registrados en esta cuenta.</p>
+        }
+        <div class="payment-actions">
+          <button
+            class="action secondary"
+            [disabled]="state.page() === 1"
+            (click)="state.historyPage(state.page() - 1)"
+          >
+            Anterior</button
+          ><span>Página {{ state.page() }}</span
+          ><button
+            class="action secondary"
+            [disabled]="state.payments().length < 100"
+            (click)="state.historyPage(state.page() + 1)"
+          >
+            Siguiente
+          </button>
         </div>
-        <div class="reception-panel payment-panel payment-summary">
-          <h2>Habitación {{ selected.id }}</h2>
+        @if (state.receiptLoading()) {
+          <app-skeleton [height]="80" />
+        }
+        @if (state.receipt(); as receipt) {
+          <section>
+            <h3>Comprobante {{ receipt.numero }}</h3>
+            @if (receipt.simulado) {
+              <p role="note"><strong>Pago simulado. No se realizó ningún cobro real.</strong></p>
+            }
+            <p>
+              {{ receipt.fechaPagoUtc | date: 'dd/MM/yyyy HH:mm' }} ·
+              {{ method(receipt.metodoPago) }}
+            </p>
+            <p>
+              Importe: {{ receipt.monto | currency: 'USD' }} · Reversos:
+              {{ receipt.totalReversos | currency: 'USD' }} · Neto:
+              {{ receipt.montoNeto | currency: 'USD' }}
+            </p>
+            <p>Comprobante de registro del hotel. No sustituye la factura.</p>
+            <button class="action secondary" (click)="print()">Imprimir comprobante</button>
+          </section>
+        }
+        <h3>Facturas emitidas</h3>
+        @for (invoice of state.invoices(); track invoice.facturaId) {
           <p>
-            <span>Subtotal de hospedaje</span><strong>{{ total() | currency: 'USD' }}</strong>
+            <a [routerLink]="['/visitar/mis-facturas', invoice.facturaId]">{{ invoice.numero }}</a>
+            · {{ invoice.total | currency: 'USD' }}
           </p>
+        } @empty {
           <p>
-            <span>Anticipo simulado</span><strong>{{ deposit() | currency: 'USD' }}</strong>
+            Aún no hay factura emitida. La factura del hospedaje requiere check-out y cuenta
+            saldada.
           </p>
-        </div>
-      </aside>
-    </div>
-  } @else {
-    <div class="reception-panel payment-panel">
-      <h2>Selección no disponible</h2>
-      <a class="action primary" routerLink="/visitar/habitaciones" [queryParams]="params"
-        >Elegir habitación</a
-      >
+        }
+      </article>
     </div>
   }
 </section>

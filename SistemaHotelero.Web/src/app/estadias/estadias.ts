@@ -1,109 +1,78 @@
-import { DatePipe } from '@angular/common';
-import {
-  ChangeDetectorRef,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { normalizeReceptionSearch } from '../core/recepcion/recepcion-search';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DashboardDemoService } from '../core/demo/dashboard-demo.service';
-import { HotelDemoService } from '../core/demo/hotel-demo.service';
-import { DemoReservation, normalizeReservationSearch } from '../core/demo/reservation-demo';
-
-/** Listas entre las que recepción puede alternar en la pantalla de estadías. */
-type StayTab = 'llegadas' | 'alojados' | 'salidas';
-
+import { bookingStatus, hotelDay } from '../../../../ContratosFrontend/hospedaje.models';
+import type { HotelBooking } from '../../../../ContratosFrontend/hospedaje.models';
+import { RecepcionOperationsFacade } from '../core/recepcion/recepcion-operations.facade';
+import { RecepcionOperacion } from '../shared/recepcion-operacion/recepcion-operacion';
 import { Skeleton } from '../shared/skeleton/skeleton';
 
-/**
- * Organiza llegadas, huéspedes alojados y salidas. Actualiza los estados de las reservas a
- * través de HotelDemoService.
- */
+/** Recepción diaria basada en reservas y estadías reales, con confirmación explícita de ingresos y salidas. */
 @Component({
   selector: 'app-estadias',
-  imports: [DatePipe, RouterLink, Skeleton],
+  providers: [RecepcionOperationsFacade],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, RecepcionOperacion, Skeleton],
   templateUrl: './estadias.html',
-  styleUrls: ['../shared/explorer.css', '../shared/recepcion.css', './estadias.css'],
+  styleUrls: [
+    '../shared/explorer.css',
+    '../shared/recepcion.css',
+    '../shared/recepcion-layout.css',
+  ],
 })
 export class Estadias {
-  private readonly hotel = inject(HotelDemoService);
-  readonly loading = this.hotel.reservationsLoading;
-
-  /** Carga las reservas que alimentan las listas de recepción. */
-  ngOnInit() {
-    void this.hotel.loadReservations();
-  }
-
-  private readonly detector = inject(ChangeDetectorRef);
-  private readonly checkoutDialog =
-    viewChild.required<ElementRef<HTMLDialogElement>>('checkoutDialog');
-  readonly query = signal('');
-  readonly referenceDate = inject(DashboardDemoService).referenceDate;
+  readonly ops = inject(RecepcionOperationsFacade);
   private readonly params = inject(ActivatedRoute).snapshot.queryParamMap;
-
-  readonly date = signal(this.params.get('fecha') || this.referenceDate);
-  readonly tab = signal<StayTab>(this.params.get('vista') === 'salidas' ? 'salidas' : 'llegadas');
-  readonly message = signal('');
-  readonly pending = signal<DemoReservation | null>(null);
-
-  /** Distribuye las reservas entre llegadas, alojados y salidas según la fecha. */
+  readonly date = signal(this.params.get('fecha') ?? hotelDay());
+  readonly tab = signal<'llegadas' | 'alojados' | 'salidas'>(
+    this.params.get('vista') === 'salidas' ? 'salidas' : 'llegadas',
+  );
+  readonly query = signal('');
+  readonly page = signal(1);
+  readonly status = bookingStatus;
   readonly groups = computed(() => {
-    const reservations = this.hotel.reservations();
-    const date = this.date();
+    const date = this.date(),
+      bookings = this.ops.bookings();
     return {
-      llegadas: reservations.filter(
-        (item) =>
-          item.start === date && (item.status === 'Confirmada' || item.status === 'Pendiente'),
+      llegadas: bookings.filter(
+        (b) => (b.estado === 1 || b.estado === 2) && b.fechaInicio <= date && date < b.fechaFin,
       ),
-      alojados: reservations.filter((item) => item.status === 'Alojado'),
-      salidas: reservations.filter(
-        (item) => item.end === date && (item.status === 'Alojado' || item.status === 'Finalizada'),
-      ),
+      alojados: bookings.filter((b) => b.estado === 3),
+      salidas: bookings.filter((b) => b.estado === 3 && b.fechaFin <= date),
     };
   });
+  readonly filtered = computed(() =>
+    this.groups()[this.tab()].filter((b) =>
+      normalizeReceptionSearch(
+        [b.codigo, b.clienteNombre, ...b.habitaciones.map((h) => h.habitacion)].join(' '),
+      ).includes(normalizeReceptionSearch(this.query())),
+    ),
+  );
+  readonly rows = computed(() => this.filtered().slice((this.page() - 1) * 12, this.page() * 12));
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.filtered().length / 12)));
 
-  /** Filas de la pestaña que coinciden con la búsqueda. */
-  readonly rows = computed(() => {
-    const query = normalizeReservationSearch(this.query().trim());
-    return this.groups()[this.tab()].filter((item) =>
-      normalizeReservationSearch(item.guest + ' ' + item.roomId + ' ' + item.id).includes(query),
-    );
-  });
-
-  /** Aplica la fecha de consulta o recupera la fecha de referencia si se borra. */
-  changeDate(date: string) {
-    this.date.set(date || this.referenceDate);
+  /** Conserva una página válida cuando una salida reduce el número de registros. */
+  constructor() {
+    effect(() => {
+      this.ops.revision();
+      untracked(() => this.page.set(Math.min(this.page(), this.pages())));
+    });
   }
 
-  /** Abre la confirmación de salida con los datos de la reserva seleccionada. */
-  confirmCheckout(item: DemoReservation) {
-    this.pending.set(item);
-    this.detector.detectChanges();
-    this.checkoutDialog().nativeElement.showModal();
+  /** Consulta ambos conjuntos sin reconstruir estados a partir de datos de prueba. */
+  async ngOnInit(): Promise<void> {
+    await this.ops.load(true);
   }
 
-  /** Cambia la lista activa y limpia una posible selección de salida. */
-  select(tab: StayTab) {
+  /** Cambia el tablero diario sin provocar navegación ni reiniciar el tamaño del contenedor. */
+  select(tab: 'llegadas' | 'alojados' | 'salidas'): void {
     this.tab.set(tab);
-    this.pending.set(null);
+    this.page.set(1);
   }
 
-  /** Registra el ingreso o la salida en HotelDemoService y actualiza el aviso. */
-  register(item: DemoReservation) {
-    const next = item.status === 'Confirmada' ? 'Alojado' : 'Finalizada';
-    const updated = this.hotel.updateReservation(item.id, next);
-    const dialog = this.checkoutDialog().nativeElement;
-    if (dialog.open) {
-      dialog.close();
-    }
-    this.pending.set(null);
-    this.message.set(
-      updated
-        ? (next === 'Alojado' ? 'Check-in' : 'Check-out') + ' registrado para ' + item.guest + '.'
-        : 'El estado de la reservación cambió. Revisa la lista e inténtalo de nuevo.',
-    );
+  /** Obtiene la hora real de ingreso registrada para esa reserva, cuando existe una estadía activa. */
+  checkInDate(booking: HotelBooking): string | null {
+    return this.ops.stays().find((s) => s.reservacionId === booking.id)?.checkInRealUtc ?? null;
   }
 }

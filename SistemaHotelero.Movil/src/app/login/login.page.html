@@ -6,12 +6,12 @@
     <app-hotel-image src="assets/images/hotel-exterior.webp" alt="Fachada de HotelHub entre jardines" />
     <p class="eyebrow">TU ESTADÍA EMPIEZA AQUÍ</p>
     <h1>{{ register() ? 'Crea tu cuenta.' : 'Qué bueno verte.' }}</h1>
-    <p>Explora como invitado o revisa el formulario de acceso.</p>
+    <p>Explora como invitado o inicia sesión con tu cuenta.</p>
     <form novalidate (ngSubmit)="submit()">
       @if (register()) {
       <ion-input
         name="name"
-        label="Nombre completo"
+        label="Nombres"
         labelPlacement="stacked"
         autocomplete="name"
         maxlength="100"
@@ -20,7 +20,30 @@
         [class.ion-invalid]="!!error('name')"
         [class.ion-touched]="submitted()"
       />
+      <ion-input
+        name="surname"
+        label="Apellidos"
+        labelPlacement="stacked"
+        autocomplete="family-name"
+        maxlength="100"
+        [(ngModel)]="surname"
+        [errorText]="error('surname')"
+        [class.ion-invalid]="!!error('surname')"
+        [class.ion-touched]="submitted()"
+      />
       }
+      <ion-input
+        name="username"
+        [label]="register() ? 'Nombre de usuario' : 'Usuario o correo'"
+        labelPlacement="stacked"
+        autocomplete="username"
+        [maxlength]="register() ? 50 : 150"
+        [(ngModel)]="username"
+        [errorText]="error('username')"
+        [class.ion-invalid]="!!error('username')"
+        [class.ion-touched]="submitted()"
+      />
+      @if (register()) {
       <ion-input
         name="email"
         label="Correo electrónico"
@@ -34,6 +57,7 @@
         [class.ion-invalid]="!!error('email')"
         [class.ion-touched]="submitted()"
       />
+      }
       <ion-input
         name="password"
         label="Contraseña"
@@ -61,9 +85,9 @@
       <ion-button fill="clear" expand="block" [attr.aria-pressed]="visible()" (click)="visible.set(!visible())"
         >{{ visible() ? 'Ocultar contraseñas' : 'Mostrar contraseñas' }}</ion-button
       >
-      @if (!register()) {
-      <ion-button fill="clear" expand="block" routerLink="/recover">¿Olvidaste tu contraseña?</ion-button> }
-      <ion-button type="submit" expand="block">{{ register() ? 'Probar registro' : 'Probar acceso' }}</ion-button>
+      <ion-button type="submit" expand="block" [disabled]="loading()"
+        >{{ loading() ? 'Espera un momento…' : register() ? 'Crear cuenta' : 'Iniciar sesión' }}</ion-button
+      >
     </form>
     <p class="feedback" role="status" aria-live="polite">{{ message() }}</p>
     <ion-button fill="clear" expand="block" (click)="toggle()"
@@ -71,6 +95,8 @@
     >
     <ion-button fill="outline" expand="block" (click)="guest()">Continuar como invitado</ion-button>
     <ion-button fill="clear" expand="block" routerLink="/demo-access">Explorar roles de muestra</ion-button>
-    <ion-note class="demo-note">Demostración visual. No se guardan contraseñas ni se envían datos.</ion-note>
+    <ion-note class="demo-note"
+      >Acceso y perfil conectados a la API. Las reservas, pedidos y tareas todavía usan datos de demostración.</ion-note
+    >
   </main></ion-content
 >

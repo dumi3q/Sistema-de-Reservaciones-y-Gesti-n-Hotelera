@@ -1,0 +1,26 @@
+.dish {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.confirmation {
+  padding: 1rem;
+  margin-block: 1rem;
+  background: #edf4ee;
+  border: 1px solid #a9bfae;
+  border-radius: 9px;
+}
+.error-message {
+  padding: 1rem;
+  color: #772b21;
+  background: #fff0ec;
+}
+.field input,
+.field textarea {
+  min-height: 44px;
+  padding: 0.6rem;
+  font: inherit;
+}
+button:focus-visible {
+  outline: 3px solid #377a54;
+  outline-offset: 3px;
+}

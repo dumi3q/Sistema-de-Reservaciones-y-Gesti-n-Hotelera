@@ -1,248 +1,212 @@
-<section class="page" [attr.aria-busy]="loading()">
+<section class="page" aria-labelledby="reservations-title">
   <header class="page-heading">
     <div>
       <p class="eyebrow">RECEPCIÓN</p>
-      <h1>Gestión de reservaciones</h1>
-      <p>Consulta reservas, prepara las llegadas y registra nuevas estancias.</p>
+      <h1 id="reservations-title">Reservaciones</h1>
+      <p>Consulta estados, contacta al cliente y gestiona su estadía.</p>
     </div>
-    <a class="button-primary" routerLink="/explorar/reservar"
-      >Nueva reserva <span aria-hidden="true">＋</span></a
-    >
+    <a class="action primary" routerLink="/explorar/reservaciones/nueva">Nueva reservación</a>
   </header>
-
-  <p class="demo-note-inline">Datos de prueba. Los cambios duran hasta que recargues la página.</p>
-  <p class="feedback" role="status">{{ feedback() }}</p>
-
-  @if (draft(); as selection) {
-    <article class="panel draft">
-      <p class="eyebrow">NUEVA RESERVA</p>
-      <h2>{{ selection.roomId }} · {{ draftRoom()?.type }}</h2>
-      <p>
-        {{ selection.start | date: 'dd/MM/yyyy' : 'UTC' }} →
-        {{ selection.end | date: 'dd/MM/yyyy' : 'UTC' }} · {{ selection.guests }} adultos ·
-        {{ draftTotal() | currency: 'USD' }} de referencia
-      </p>
-      <form (submit)="$event.preventDefault(); createReservation()">
-        <label
-          >Nombre del huésped
-          <input
-            [formControl]="guest"
-            type="text"
-            maxlength="100"
-            autocomplete="off"
-            placeholder="Nombre completo"
-          />
-        </label>
-        <div class="actions">
-          <button class="button-primary" type="submit">Crear reserva de prueba</button>
-          <button class="button-secondary" type="button" (click)="clearDraft()">Descartar</button>
-        </div>
-      </form>
-      @if (guest.touched && !guest.value.trim()) {
-        <p class="error" role="alert">Escribe el nombre del huésped.</p>
-      }
-      @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
-      }
-    </article>
+  @if (ops.error()) {
+    <p class="form-error" role="alert">{{ ops.error() }}</p>
   }
-
-  <div class="summary" aria-label="Resumen de reservaciones">
-    @for (card of summary; track card.label) {
-      <button
-        class="panel summary-card"
-        type="button"
-        [attr.aria-pressed]="status() === card.status"
-        (click)="status.set(card.status)"
-      >
-        <span>{{ card.label }}</span>
-        <strong>{{ loading() ? '–' : count(card.status) }}</strong>
-      </button>
-    }
-  </div>
-
-  <article class="panel reservation-list">
-    <div class="list-header">
-      <div>
-        <h2>Reservaciones</h2>
-        <p role="status">
-          {{
-            loading()
-              ? 'Cargando reservaciones…'
-              : filtered().length + ' de ' + reservations().length + ' registros'
-          }}
-        </p>
-      </div>
-      <div class="filters">
-        <label
-          >Buscar
-          <input
-            #search
-            type="search"
-            placeholder="Huésped, habitación o código"
-            [value]="query()"
-            (input)="query.set(search.value)"
-          />
-        </label>
-        <label
-          >Estado
-          <select #statusFilter [value]="status()" (change)="status.set(statusFilter.value)">
-            <option value="">Todos</option>
-            @for (option of statuses; track option) {
-              <option [value]="option">{{ option }}</option>
-            }
-          </select>
-        </label>
-      </div>
-    </div>
-    <div
-      class="reservation-results"
-      tabindex="0"
-      role="region"
-      aria-label="Resultados de reservaciones"
+  @if (ops.message()) {
+    <p class="notice" role="status">{{ ops.message() }}</p>
+  }
+  <app-recepcion-operacion />
+  <div class="reception-summary">
+    <span
+      >Registradas: <strong>{{ ops.bookings().length }}</strong></span
+    ><span
+      >Resultados: <strong>{{ filtered().length }}</strong></span
     >
-      @if (loading()) {
-        <div class="reservation-placeholder">
-          @for (row of [1, 2, 3, 4, 5]; track row) {
-            <app-skeleton [height]="50" />
-          }
-        </div>
-      } @else if (filtered().length) {
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Reserva / huésped</th>
-              <th scope="col">Habitación</th>
-              <th scope="col">Entrada</th>
-              <th scope="col">Salida</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (item of filtered(); track item.id) {
-              <tr>
-                <td>
-                  <strong>{{ item.guest }}</strong
-                  ><small>{{ item.id }}</small>
-                </td>
-                <td>
-                  <span class="mobile-label" aria-hidden="true">Habitación </span>{{ item.roomId }}
-                </td>
-                <td>
-                  <span class="mobile-label" aria-hidden="true">Entrada </span
-                  >{{ item.start | date: 'dd/MM/yyyy' : 'UTC' }}
-                </td>
-                <td>
-                  <span class="mobile-label" aria-hidden="true">Salida </span
-                  >{{ item.end | date: 'dd/MM/yyyy' : 'UTC' }}
-                </td>
-                <td>
-                  <span class="status-pill" [attr.data-status]="item.status">{{
-                    item.status
-                  }}</span>
-                </td>
-                <td>
-                  <button
-                    class="button-secondary"
-                    type="button"
-                    (click)="showDetail(item)"
-                    [attr.aria-label]="'Ver detalle de ' + item.id"
-                  >
-                    Ver detalle
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
+  </div>
+  <div class="reception-toolbar">
+    <label class="field"
+      >Buscar reserva<input
+        [ngModel]="query()"
+        (ngModelChange)="query.set($event); page.set(1)"
+        placeholder="Código, cliente o habitación"
+    /></label>
+    <label class="field"
+      >Estado<select [ngModel]="statusFilter()" (ngModelChange)="filter($event)">
+        <option value="active">Pendientes, confirmadas y en curso</option>
+        <option value="all">Todos los estados</option>
+        @for (state of [1, 2, 3, 4, 5]; track state) {
+          <option [value]="state">{{ status(state) }}</option>
+        }
+      </select></label
+    >
+    <button class="action secondary" [disabled]="ops.loading() || ops.busy()" (click)="refresh()">
+      Actualizar
+    </button>
+  </div>
+  <div class="reception-layout">
+    <article class="reception-panel">
+      @if (ops.loading()) {
+        <app-skeleton [height]="220" />
       } @else {
-        <div class="empty">
-          <p>No encontramos reservaciones con esos filtros.</p>
-          <button class="button-secondary" type="button" (click)="query.set(''); status.set('')">
-            Limpiar filtros
+        <div class="table-scroll">
+          <table class="reception-table">
+            <thead>
+              <tr>
+                <th>Reserva y cliente</th>
+                <th>Estancia</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (booking of rows(); track booking.id) {
+                <tr>
+                  <td>
+                    <strong>{{ booking.codigo }}</strong
+                    ><br />{{ booking.clienteNombre }}
+                  </td>
+                  <td>
+                    {{ booking.fechaInicio | date: 'dd/MM/yyyy' : 'UTC' }}<br />{{
+                      booking.fechaFin | date: 'dd/MM/yyyy' : 'UTC'
+                    }}
+                  </td>
+                  <td>
+                    <span
+                      class="status-badge"
+                      [class.pending]="booking.estado === 1"
+                      [class.occupied]="booking.estado === 3"
+                      [class.completed]="booking.estado === 4"
+                      [class.cancelled]="booking.estado === 5"
+                      >{{ status(booking.estado) }}</span
+                    >
+                  </td>
+                  <td>
+                    <button
+                      class="action secondary"
+                      [disabled]="ops.busy()"
+                      (click)="open(booking.id)"
+                    >
+                      Ver detalle de {{ booking.codigo }}
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4">No hay reservas con estos filtros.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="reception-pages">
+          <button class="action secondary" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+            Anterior</button
+          ><span>{{ page() }} / {{ pages() }}</span
+          ><button
+            class="action secondary"
+            [disabled]="page() >= pages()"
+            (click)="page.set(page() + 1)"
+          >
+            Siguiente
           </button>
         </div>
       }
-    </div>
-  </article>
-</section>
-
-<dialog #detail aria-labelledby="reservation-title">
-  @if (selected(); as item) {
-    <div class="dialog-heading">
-      <div>
-        <p class="eyebrow">{{ item.id }}</p>
-        <h2 id="reservation-title">{{ item.guest }}</h2>
-      </div>
-      <button class="button-secondary" type="button" autofocus (click)="closeDetail()">
-        Cerrar
-      </button>
-    </div>
-    <span class="status-pill" [attr.data-status]="item.status">{{ item.status }}</span>
-    <dl>
-      <div>
-        <dt>Habitación</dt>
-        <dd>{{ item.roomId }}</dd>
-      </div>
-      <div>
-        <dt>Adultos</dt>
-        <dd>{{ item.guests }}</dd>
-      </div>
-      <div>
-        <dt>Entrada</dt>
-        <dd>{{ item.start | date: 'dd/MM/yyyy' : 'UTC' }}</dd>
-      </div>
-      <div>
-        <dt>Salida</dt>
-        <dd>{{ item.end | date: 'dd/MM/yyyy' : 'UTC' }}</dd>
-      </div>
-    </dl>
-    <app-contacto-huesped [guestId]="item.guestId" [reservationId]="item.id" />
-    @if (cancelRequested()) {
-      <p>¿Cancelar esta reservación y liberar la habitación para esas fechas?</p>
-      <div class="actions">
-        <button class="button-danger" type="button" (click)="updateStatus('Cancelada')">
-          Sí, cancelar reserva
-        </button>
-        <button class="button-secondary" type="button" (click)="cancelRequested.set(false)">
-          Conservar reserva
-        </button>
-      </div>
-    } @else {
-      <div class="actions">
-        @switch (item.status) {
-          @case ('Pendiente') {
-            <button class="button-primary" type="button" (click)="updateStatus('Confirmada')">
-              Confirmar reserva
+    </article>
+    <aside class="reception-panel reception-detail">
+      @if (detailLoading()) {
+        <app-skeleton [height]="220" />
+      } @else if (selected(); as original) {
+        <h2>{{ original.codigo }}</h2>
+        <p>{{ original.clienteNombre }} · {{ status(original.estado) }}</p>
+        @for (room of original.habitaciones; track room.habitacionId) {
+          <p>{{ room.habitacion }} · {{ room.adultos }} adultos y {{ room.ninos }} niños</p>
+        }
+        <dl>
+          <div>
+            <dt>Total de hospedaje</dt>
+            <dd>{{ original.total | currency: 'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Pagos netos</dt>
+            <dd>{{ original.montoPagado ?? 0 | currency: 'USD' }}</dd>
+          </div>
+          <div>
+            <dt>Saldo contable</dt>
+            <dd>{{ original.saldo ?? 0 | currency: 'USD' }}</dd>
+          </div>
+        </dl>
+        @if (client(); as client) {
+          <app-contacto-cliente
+            [phone]="client.telefono"
+            [email]="client.emailContacto"
+            [reservationCode]="original.codigo"
+          /><a routerLink="/explorar/huespedes" [queryParams]="{ huesped: client.id }"
+            >Abrir ficha del cliente</a
+          >
+        }
+        <div class="reception-actions">
+          @if (original.cuentaId) {
+            <a
+              class="action primary"
+              routerLink="/explorar/caja"
+              [queryParams]="{ cuenta: original.cuentaId }"
+              >Consultar caja</a
+            >
+          }
+          @if (original.estado === 1 || original.estado === 2) {
+            <a
+              class="action secondary"
+              [routerLink]="['/explorar/reservaciones/editar', original.id]"
+              >Editar reserva</a
+            ><button
+              class="action secondary"
+              [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+              (click)="ops.prepare('cancel', original)"
+            >
+              Cancelar reserva
             </button>
           }
-          @case ('Confirmada') {
-            <button class="button-primary" type="button" (click)="updateStatus('Alojado')">
+          @if (original.estado === 1) {
+            <button
+              class="action secondary"
+              [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+              (click)="ops.prepare('confirm', original)"
+            >
+              Comprobar anticipo y confirmar
+            </button>
+          }
+          @if (original.estado === 2 && auth.can('Estadias.Gestionar')) {
+            <button
+              class="action primary"
+              [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+              (click)="ops.prepare('checkIn', original)"
+            >
               Registrar check-in
             </button>
           }
-          @case ('Alojado') {
-            <button class="button-primary" type="button" (click)="updateStatus('Finalizada')">
+          @if (original.estado === 3 && auth.can('Estadias.Gestionar')) {
+            <button
+              class="action primary"
+              [disabled]="ops.busy() || !!ops.access() || ops.uncertain()"
+              (click)="ops.prepare('checkOut', original)"
+            >
               Registrar check-out
             </button>
           }
-        }
-        @if (item.status === 'Pendiente' || item.status === 'Confirmada') {
-          <a
-            class="button-secondary edit-booking"
-            [routerLink]="['/explorar/reservaciones/editar', item.id]"
-            (click)="closeDetail()"
-            >Editar reserva</a
-          >
-          <button class="button-secondary" type="button" (click)="cancelRequested.set(true)">
-            Cancelar reserva
-          </button>
-        }
-      </div>
-    }
-    @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
-    }
-  }
-</dialog>
+        </div>
+        <h3>Historial de estados</h3>
+        <ul>
+          @for (entry of history(); track entry.id) {
+            <li>
+              {{ entry.fechaUtc | date: 'dd/MM/yyyy HH:mm' }} · {{ status(entry.estadoNuevo)
+              }}<br />{{ entry.motivo }}
+            </li>
+          } @empty {
+            <li>No hay cambios registrados.</li>
+          }
+        </ul>
+      } @else {
+        <h2>Selecciona una reserva</h2>
+        <p>Abre su detalle para revisar contacto, anticipo y acciones disponibles.</p>
+      }
+    </aside>
+  </div>
+</section>

@@ -1,0 +1,11 @@
+<div class="contact-actions" aria-label="Contacto del cliente">
+  @if (phoneLink()) {
+    <a [href]="phoneLink()">Llamar a {{ phone() }}</a>
+  }
+  @if (emailLink()) {
+    <a [href]="emailLink()">Escribir a {{ email() }}</a>
+  }
+  @if (!phoneLink() && !emailLink()) {
+    <span>No hay teléfono ni correo registrados. Completa la ficha del cliente.</span>
+  }
+</div>

@@ -1,69 +1,212 @@
 <section class="page" aria-labelledby="edit-title">
   <header class="page-heading">
     <div>
-      <h1 id="edit-title">Editar reservación</h1>
-      <p>{{ id }} · {{ reservation()?.guest }}</p>
+      <p class="eyebrow">RECEPCIÓN</p>
+      <h1 id="edit-title">{{ id ? 'Editar reservación' : 'Nueva reservación' }}</h1>
+      <p>Elige cliente, fechas y habitaciones. Revisa la cotización antes de guardar.</p>
     </div>
-    <a class="action secondary" routerLink="/explorar/reservaciones" [queryParams]="{ buscar: id }"
-      >Volver a reservaciones</a
-    >
+    <a class="action secondary" routerLink="/explorar/reservaciones">Volver a reservas</a>
   </header>
-  <p class="demo-note-inline">
-    Cambios de prueba. Se comprueba la disponibilidad antes de guardar.
-  </p>
-  @if (editable()) {
-    <form class="reception-panel form-fields" (submit)="$event.preventDefault(); save()">
-      <div class="number-fields">
-        <label class="field"
-          >Entrada<input
-            #entry
-            type="date"
-            required
-            [value]="start()"
-            (input)="start.set(entry.value)"
-        /></label>
-        <label class="field"
-          >Salida<input #exit type="date" required [value]="end()" (input)="end.set(exit.value)"
-        /></label>
-      </div>
-      <label class="field"
-        >Adultos<input
-          #count
-          type="number"
-          required
-          min="1"
-          max="4"
-          [value]="guests()"
-          (input)="guests.set(count.valueAsNumber)"
-      /></label>
-      <label class="field"
-        >Habitación disponible
-        <select #room required (change)="roomId.set(room.value)">
-          <option value="" [selected]="price() === null">Elige una habitación disponible</option>
-          @for (item of available(); track item.id) {
-            <option [value]="item.id" [selected]="roomId() === item.id">
-              {{ item.id }} · {{ item.type }}
-            </option>
-          }
-        </select>
-      </label>
-      @if (price(); as nightly) {
-        <p>
-          {{ nightly | currency: 'USD' }} por noche · Subtotal estimado
-          <strong>{{ total() | currency: 'USD' }}</strong>
-        </p>
-      } @else {
-        <p>Elige fechas válidas y una habitación para ver el subtotal.</p>
-      }
-      <button class="action primary" type="submit" [disabled]="price() === null">
-        Guardar cambios
-      </button>
-      <p class="notice" role="status">{{ message() }}</p>
-      @if (error()) {
-        <p class="form-error" role="alert">{{ error() }}</p>
-      }
-    </form>
+  @if (error()) {
+    <p class="form-error" role="alert">{{ error() }}</p>
+  }
+  @if (loading()) {
+    <app-skeleton [height]="220" />
+  } @else if (!editable()) {
+    <p>
+      Esta reserva ya no permite cambios. Solo se editan reservas pendientes o confirmadas sin
+      check-in.
+    </p>
   } @else {
-    <p class="empty">Solo puedes editar una reserva pendiente o confirmada.</p>
+    <div class="booking-form-layout">
+      <article class="reception-panel">
+        @if (!id) {
+          <label class="field"
+            >Buscar cliente<input [(ngModel)]="clientFilter" placeholder="Nombre o documento"
+          /></label>
+        }
+        <label class="field"
+          >Cliente<select
+            name="client"
+            [(ngModel)]="draft.clienteId"
+            [disabled]="!!id"
+            (ngModelChange)="changed()"
+          >
+            <option [ngValue]="0">Selecciona un cliente</option>
+            @for (client of filteredClients(); track client.id) {
+              <option [ngValue]="client.id">
+                {{ client.nombres }} {{ client.apellidos }} ·
+                {{ client.numeroDocumento ?? 'Sin documento' }}
+              </option>
+            }
+          </select></label
+        >
+        @if (!id) {
+          <p><a routerLink="/explorar/huespedes">Crear o completar ficha de cliente</a></p>
+        }
+        <div class="form-pair">
+          <label class="field"
+            >Entrada<input
+              name="start"
+              type="date"
+              [min]="today"
+              [(ngModel)]="draft.fechaInicio"
+              (ngModelChange)="changed(); searched.set(false)" /></label
+          ><label class="field"
+            >Salida<input
+              name="end"
+              type="date"
+              [(ngModel)]="draft.fechaFin"
+              (ngModelChange)="changed(); searched.set(false)"
+          /></label>
+        </div>
+        <h2>Habitaciones seleccionadas</h2>
+        @for (room of draft.habitaciones; track room.habitacionId) {
+          <section class="selected-room">
+            <h3>{{ roomName(room.habitacionId) }}</h3>
+            <div class="form-pair">
+              <label class="field"
+                >Adultos<input
+                  type="number"
+                  min="1"
+                  max="255"
+                  [ngModel]="room.adultos"
+                  (ngModelChange)="room.adultos = $event; changed()" /></label
+              ><label class="field"
+                >Niños<input
+                  type="number"
+                  min="0"
+                  max="255"
+                  [ngModel]="room.ninos"
+                  (ngModelChange)="room.ninos = $event; changed()"
+              /></label>
+            </div>
+            @if (room.huespedes?.length) {
+              <p>
+                Se conservarán {{ room.huespedes?.length }} huéspedes registrados en esta
+                habitación.
+              </p>
+            }
+            <button
+              class="action secondary"
+              [disabled]="saving()"
+              (click)="removeRoom(room.habitacionId)"
+            >
+              Quitar habitación
+            </button>
+          </section>
+        } @empty {
+          <p>Agrega al menos una habitación.</p>
+        }
+        <details class="add-room">
+          <summary>Agregar una habitación</summary>
+          <div class="form-pair">
+            <label class="field"
+              >Adultos para la habitación<input
+                type="number"
+                min="1"
+                max="255"
+                [(ngModel)]="adults" /></label
+            ><label class="field"
+              >Niños para la habitación<input
+                type="number"
+                min="0"
+                max="255"
+                [(ngModel)]="children"
+            /></label>
+          </div>
+          <button class="action secondary" [disabled]="searching()" (click)="search()">
+            {{ searching() ? 'Buscando…' : 'Buscar habitaciones disponibles' }}
+          </button>
+          @if (searching()) {
+            <app-skeleton [height]="70" />
+          }
+          @if (searched()) {
+            <label class="field"
+              >Habitación<select [(ngModel)]="roomId">
+                <option [ngValue]="0">Selecciona habitación</option>
+                @for (room of candidates(); track room.id) {
+                  <option [ngValue]="room.id">
+                    {{ roomName(room.id)
+                    }}{{
+                      originalIds().has(room.id)
+                        ? ' · de la reserva original; se validará al cotizar'
+                        : ''
+                    }}
+                  </option>
+                }
+              </select></label
+            ><button class="action secondary" [disabled]="!roomId" (click)="addRoom()">
+              Agregar habitación
+            </button>
+          }
+        </details>
+        <label class="field"
+          >Observaciones<textarea
+            name="notes"
+            maxlength="1000"
+            [(ngModel)]="draft.observaciones"
+            (ngModelChange)="changed()"
+          ></textarea>
+        </label>
+      </article>
+      <aside class="reception-panel">
+        <h2>Resumen de importes</h2>
+        <p>
+          La cotización usa tarifas, impuestos y descuento del cliente. Al editar no se liberan
+          noches durante la consulta.
+        </p>
+        <button
+          class="action primary"
+          [disabled]="quoting() || saving() || !draft.clienteId || !draft.habitaciones.length"
+          (click)="calculate()"
+        >
+          {{ quoting() ? 'Calculando…' : 'Calcular cotización' }}
+        </button>
+        @if (quoting()) {
+          <app-skeleton [height]="140" />
+        }
+        @if (quote(); as quote) {
+          <dl>
+            <div>
+              <dt>Noches</dt>
+              <dd>{{ quote.noches }}</dd>
+            </div>
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{{ quote.subtotal | currency: 'USD' }}</dd>
+            </div>
+            <div>
+              <dt>Descuento</dt>
+              <dd>{{ quote.descuento | currency: 'USD' }}</dd>
+            </div>
+            <div>
+              <dt>Impuestos</dt>
+              <dd>{{ quote.impuestos | currency: 'USD' }}</dd>
+            </div>
+            <div>
+              <dt>Total</dt>
+              <dd>{{ quote.total | currency: 'USD' }}</dd>
+            </div>
+            <div>
+              <dt>Anticipo requerido</dt>
+              <dd>{{ quote.anticipoRequerido | currency: 'USD' }}</dd>
+            </div>
+          </dl>
+          <p>
+            {{
+              id
+                ? 'Si aumenta el anticipo requerido, la reserva puede volver a pendiente de pago.'
+                : 'Se creará una reserva pendiente de pago; registra el anticipo recibido en caja.'
+            }}
+          </p>
+          <button class="action primary" [disabled]="saving()" (click)="save()">
+            {{
+              saving() ? 'Guardando…' : id ? 'Guardar cambios cotizados' : 'Crear reserva cotizada'
+            }}
+          </button>
+        }
+      </aside>
+    </div>
   }
 </section>

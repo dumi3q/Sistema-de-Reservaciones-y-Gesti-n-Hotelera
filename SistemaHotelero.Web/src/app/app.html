@@ -1,1 +1,7 @@
+@if (navigationFailure()) {
+  <section class="navigation-error" role="alert" aria-live="assertive">
+    <p>{{ navigationFailure() }}</p>
+    <button type="button" (click)="reloadRoute()">Volver a abrir la página</button>
+  </section>
+}
 <router-outlet />

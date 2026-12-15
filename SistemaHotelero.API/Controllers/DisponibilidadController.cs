@@ -16,6 +16,13 @@ public class DisponibilidadController : ControllerBase
         _disponibilidadLN = disponibilidadLN;
     }
 
+    /// <summary>Publica únicamente características comerciales, sin datos de huéspedes u ocupación.</summary>
+    [HttpGet("Catalogo")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Catalogo(
+        [FromServices] ICatalogoHospedajeLN catalogo, CancellationToken cancellationToken) =>
+        this.Responder(await catalogo.ObtenerAsync(cancellationToken));
+
     // GET api/Disponibilidad/Buscar?fechaInicio=2026-12-10&fechaFin=2026-12-13&adultos=2&ninos=1
     [HttpGet("Buscar")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

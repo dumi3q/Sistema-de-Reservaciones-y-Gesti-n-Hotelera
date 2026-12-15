@@ -18,14 +18,17 @@
     </a>
   </header>
   <p class="demo-note-inline">
-    Perfil de demostración. Usa datos ficticios. Los cambios se reinician al recargar.
+    Los datos se guardan en tu cuenta. El correo de contacto no cambia el correo de acceso.
   </p>
   @if (staff) {
-    <p>Rol de demostración <strong class="badge">Administrador</strong></p>
+    <p>
+      Roles de tu cuenta <strong class="badge">{{ auth.profile()?.roles?.join(', ') }}</strong>
+    </p>
   }
   <form class="reception-panel profile-form" [formGroup]="form" (ngSubmit)="save()">
+    <label class="field">Nombres<input formControlName="name" maxlength="100" required /></label>
     <label class="field"
-      >Nombre completo<input formControlName="name" maxlength="100" required
+      >Apellidos<input formControlName="surnames" maxlength="100" required
     /></label>
     <label class="field"
       >Correo electrónico (opcional)<input type="email" formControlName="email" maxlength="150"
@@ -38,7 +41,9 @@
         placeholder="+506 0000 0000"
     /></label>
     <div class="profile-actions">
-      <button class="action primary" type="submit">Guardar perfil</button>
+      <button class="action primary" type="submit" [disabled]="saving()">
+        {{ saving() ? 'Guardando…' : 'Guardar perfil' }}
+      </button>
       <button class="action secondary" type="button" [disabled]="form.pristine" (click)="reset()">
         Descartar cambios
       </button>

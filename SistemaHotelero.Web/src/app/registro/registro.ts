@@ -1,3 +1,7 @@
+import { EmailVerificationRequired } from '../../../../ContratosFrontend/verificacion-correo';
+import { Router } from '@angular/router';
+import { AuthSessionService } from '../core/auth/auth-session.service';
+import { apiFailure } from '../../../../ContratosFrontend/api-error';
 import { Component, inject, signal } from '@angular/core';
 import {
   AbstractControl,
@@ -17,7 +21,7 @@ export function passwordsMatch(control: AbstractControl) {
 }
 
 /**
- * Valida los datos del formulario de registro de la demo, incluida la coincidencia de
+ * Valida los datos de registro, incluida la coincidencia de
  * contraseñas. La vista conserva la ruta de reserva al volver al acceso.
  */
 @Component({
@@ -28,12 +32,22 @@ export function passwordsMatch(control: AbstractControl) {
   styleUrls: ['../login/login.css', '../login/auth-access.css', './registro.css'],
 })
 export class Registro {
-  readonly reservationContext = inject(ActivatedRoute).snapshot.queryParamMap.has('habitacion');
+  private readonly auth = inject(AuthSessionService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  readonly reservationContext =
+    this.route.snapshot.queryParamMap.has('habitacion') ||
+    this.route.snapshot.queryParamMap.get('returnUrl')?.startsWith('/visitar/confirmar-reserva') ===
+      true;
   readonly visible = signal(false);
   readonly loading = signal(false);
   readonly message = signal('');
   readonly form = new FormGroup(
     {
+      username: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.maxLength(50)],
+      }),
       names: new FormControl('', {
         nonNullable: true,
         validators: [Validators.required, Validators.maxLength(100)],
@@ -55,7 +69,7 @@ export class Registro {
     { validators: passwordsMatch },
   );
 
-  /** Valida el formulario y muestra el resultado del registro simulado. */
+  /** Valida el formulario y registra el huésped mediante el servicio de sesión. */
   async submit() {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.loading()) {
@@ -63,12 +77,29 @@ export class Registro {
     }
     this.loading.set(true);
     this.message.set('');
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    this.loading.set(false);
-    this.message.set(
-      'El formulario está listo para conectarse al servicio de registro. Por ahora no se creó una cuenta ni se guardaron tus datos.',
-    );
-    this.form.controls.password.reset();
-    this.form.controls.confirm.reset();
+    try {
+      const v = this.form.getRawValue();
+      await this.auth.register({
+        nombres: v.names.trim(),
+        apellidos: v.surnames.trim(),
+        nombreUsuario: v.username.trim(),
+        email: v.email.trim(),
+        contrasena: v.password,
+      });
+      const destination = this.route.snapshot.queryParamMap.get('returnUrl');
+      await this.router.navigateByUrl(
+        destination?.startsWith('/visitar/') ? destination : '/visitar/mi-perfil',
+      );
+    } catch (error) {
+      if (error instanceof EmailVerificationRequired) {
+        this.message.set('Contactá al hotel para revisar el acceso a tu cuenta.');
+      } else {
+        this.message.set(apiFailure(error).message);
+      }
+    } finally {
+      this.loading.set(false);
+      this.form.controls.password.reset();
+      this.form.controls.confirm.reset();
+    }
   }
 }

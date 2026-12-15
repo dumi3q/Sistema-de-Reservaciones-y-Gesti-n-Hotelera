@@ -15,6 +15,7 @@ namespace SistemaHotelero.API.Controllers;
 [Authorize]
 [Route("api/[controller]")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+/// <summary>Edita únicamente parámetros operativos permitidos; los grupos se guardan con comprobación de versión y auditoría.</summary>
 public class ConfiguracionController : ControllerBase
 {
     private static readonly string[] ClavesEditables =
@@ -24,7 +25,7 @@ public class ConfiguracionController : ControllerBase
     ];
 
     private static readonly string[] ClavesVisibles =
-        [..ClavesEditables, "HoraCheckIn", "ZonaHoraria", "Moneda"];
+        [.. ClavesEditables, "HoraCheckIn", "ZonaHoraria", "Moneda"];
 
     private readonly HotelContext _contexto;
 
@@ -112,6 +113,64 @@ public class ConfiguracionController : ControllerBase
         {
             return Conflict(new { mensaje = "Hubo otra operación simultánea. Volvé a intentar." });
         }
+    }
+
+    /// <summary>Guarda los parámetros revisados en una sola transacción para evitar cambios parciales en el anticipo.</summary>
+    [HttpPut("GuardarGrupo")]
+    public async Task<IActionResult> GuardarGrupo([FromBody] GrupoConfiguracionSolicitud solicitud, CancellationToken cancellationToken)
+    {
+        if (solicitud.Cambios.Any(c => c is null))
+            return BadRequest(new { mensaje = "Los cambios no pueden contener elementos vacíos." });
+        if (solicitud.Cambios.Select(c => c.Clave).Distinct(StringComparer.OrdinalIgnoreCase).Count() != solicitud.Cambios.Length)
+            return BadRequest(new { mensaje = "No repitás parámetros dentro del mismo cambio." });
+        try
+        {
+            await using var transaccion = await _contexto.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var (rechazo, usuarioId) = await VerificarAdministradorAsync(cancellationToken);
+            if (rechazo is not null) return rechazo;
+            var pendientes = new List<(Configuracion Entidad, string Valor)>();
+            foreach (var cambio in solicitud.Cambios)
+            {
+                var clave = Array.Find(ClavesEditables, item => item.Equals(cambio.Clave, StringComparison.OrdinalIgnoreCase));
+                if (clave is null) return BadRequest(new { mensaje = "Uno de los parámetros no se puede editar aquí." });
+                var valor = cambio.Valor.Trim();
+                var error = ValidarValor(clave, valor);
+                if (error is not null) return BadRequest(new { mensaje = error });
+                var entidad = await _contexto.Configuracions.SingleOrDefaultAsync(c => c.Clave == clave, cancellationToken);
+                if (entidad is null) return NotFound(new { mensaje = "No se encontró un parámetro solicitado." });
+                if (entidad.Valor != cambio.ValorEsperado) return Conflict(new { mensaje = "La configuración cambió desde que la consultaste. Actualizá antes de guardar." });
+                pendientes.Add((entidad, valor));
+            }
+            foreach (var cambio in pendientes)
+            {
+                cambio.Entidad.Valor = cambio.Valor;
+                _contexto.Auditoria.Add(new Auditorium { UsuarioId = usuarioId, Accion = "EDITAR", Entidad = "Configuracion", EntidadId = cambio.Entidad.Clave, FechaUtc = DateTime.UtcNow, Resultado = 1 });
+            }
+            await _contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return NoContent();
+        }
+        catch (Exception error) when (error is SqlException { Number: 1205 }
+            || error is DbUpdateException { InnerException: SqlException { Number: 1205 } })
+        { return Conflict(new { mensaje = "Hubo otra operación simultánea. Actualizá la configuración." }); }
+    }
+
+    /// <summary>Lista acotada de parámetros; nunca acepta secretos ni claves ajenas al catálogo permitido.</summary>
+    public sealed class GrupoConfiguracionSolicitud
+    {
+        [Required, MinLength(1), MaxLength(6)]
+        public CambioConfiguracionSolicitud[] Cambios { get; set; } = [];
+    }
+
+    /// <summary>Incluye el valor visto por el administrador para detectar otra edición anterior.</summary>
+    public sealed class CambioConfiguracionSolicitud
+    {
+        [Required, StringLength(100)]
+        public string Clave { get; set; } = string.Empty;
+        [Required, StringLength(500)]
+        public string Valor { get; set; } = string.Empty;
+        [Required, StringLength(500)]
+        public string ValorEsperado { get; set; } = string.Empty;
     }
 
     private async Task<(IActionResult? Rechazo, int UsuarioId)> VerificarAdministradorAsync(

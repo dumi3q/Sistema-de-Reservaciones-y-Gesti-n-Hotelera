@@ -1,107 +1,108 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   IonBackButton,
-  IonBadge,
-  IonButton,
   IonButtons,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonTextarea,
+  IonButton,
   IonCard,
   IonCardContent,
-  IonCheckbox,
-  IonContent,
-  IonFooter,
-  IonHeader,
-  IonItem,
-  IonList,
-  IonProgressBar,
-  IonTextarea,
-  IonTitle,
-  IonToolbar,
-  AlertController,
+  IonBadge,
 } from '@ionic/angular';
 
-import { StaffOperationsService } from '../core/work/staff-operations.service';
-
-/** Guía el trabajo con checklist e incidencias sin cambiar la disponibilidad real del hotel. */
+import { SolicitudesStateService } from '../core/solicitudes/solicitudes-state.service';
+import { ViewStateComponent } from '../shared/view-state/view-state.component';
+/** Vista de servicio conectada con la API, aislada por identidad y sin estados operativos ficticios. */
 @Component({
   selector: 'app-housekeeping-task',
   imports: [
     DatePipe,
     RouterLink,
     IonBackButton,
-    IonBadge,
-    IonButton,
     IonButtons,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonTextarea,
+    IonButton,
     IonCard,
     IonCardContent,
-    IonCheckbox,
-    IonContent,
-    IonFooter,
-    IonHeader,
-    IonItem,
-    IonList,
-    IonProgressBar,
-    IonTextarea,
-    IonTitle,
-    IonToolbar,
+    IonBadge,
+    ViewStateComponent,
   ],
+  providers: [SolicitudesStateService],
   templateUrl: './housekeeping-task.page.html',
   styleUrl: './housekeeping-task.page.scss',
 })
 export class HousekeepingTaskPage {
+  readonly state = inject(SolicitudesStateService);
   private readonly route = inject(ActivatedRoute);
-  private readonly parameters = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
-  readonly id = computed(() => this.parameters().get('id') ?? '');
-  readonly work = inject(StaffOperationsService);
-  readonly task = computed(() => this.work.tasks().find((item) => item.id === this.id()));
-  readonly done = computed(() => this.task()?.checklist.filter((item) => item.done).length ?? 0);
   readonly note = signal('');
-  readonly message = signal('');
-  private readonly alerts = inject(AlertController);
-  /** Valida el cambio de etapa y conserva el texto si no se pudo registrar. */
-  act(action: 'start' | 'block' | 'resume' | 'finish'): void {
-    const success = this.work.taskAction(this.id(), action, this.note());
-    const feedback = {
-      start: 'Tarea iniciada. Marca cada paso cuando lo termines.',
-      block: 'Tarea pausada por un problema. El motivo quedó registrado.',
-      resume: 'Tarea reanudada. Continúa con los pasos pendientes.',
-      finish: 'Tarea completada. Puedes continuar con otra habitación.',
-    };
-    this.message.set(
-      success
-        ? feedback[action]
-        : !this.work.hotel.online()
-          ? 'No hay conexión. Podrás guardar el cambio cuando vuelva.'
-          : ['block', 'resume'].includes(action) && this.note().trim().length < 5
-            ? 'Escribe un motivo de al menos 5 caracteres antes de guardar.'
-            : 'No se puede cambiar esta tarea todavía. Revisa el permiso de entrada y los pasos pendientes.',
-    );
-    if (success) {
+  readonly released = signal(false);
+  /** Carga el detalle cada vez que Ionic activa esta ruta. */
+  ionViewWillEnter(): void {
+    void this.load();
+  }
+  /** La API comprueba la asignación, incluso si se escribe manualmente otro identificador en la ruta. */
+  load(): Promise<void> {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      this.state.error.set('La solicitud no es válida.');
+      return Promise.resolve();
+    }
+    return this.state.load('detail', id);
+  }
+  /** Inicia una tarea asignada, usando la versión que se revisó en pantalla. */
+  async start(): Promise<void> {
+    const task = this.state.detail();
+    if (!task || task.estado !== 2) return;
+    if (await this.state.write(() => this.state.api.start(task), 'Tarea iniciada.')) await this.load();
+  }
+  /** Completa el servicio con revisión explícita; todavía no libera la habitación. */
+  async complete(): Promise<void> {
+    const task = this.state.detail();
+    if (
+      !task ||
+      task.estado !== 3 ||
+      !this.note().trim() ||
+      !(await this.state.confirm(
+        '¿Completar el servicio?',
+        'Confirmá que el trabajo se realizó. La habitación todavía no cambiará a disponible.',
+      ))
+    )
+      return;
+    if (await this.state.write(() => this.state.api.complete(task, this.note().trim()), 'Servicio completado.')) {
       this.note.set('');
+      await this.load();
     }
   }
-  /** Pide confirmar que el servicio y su revisión se completaron. */
-  async finish(): Promise<void> {
-    const alert = await this.alerts.create({
-      header: '¿Completar esta tarea?',
-      message:
-        'Confirma que revisaste todos los puntos. Una habitación libre quedará lista para revisión, sin cambiar la disponibilidad real del hotel.',
-      buttons: [
-        { text: 'Revisar', role: 'cancel' },
-        { text: 'Completar tarea', handler: () => this.act('finish') },
-      ],
-    });
-    await alert.present();
-  }
-  /** Registra una incidencia local independiente del avance del checklist. */
-  report(): void {
-    if (this.work.report(this.id(), this.note())) {
+  /** Separa la inspección final de la terminación del servicio; la API decide si es seguro liberar. */
+  async release(): Promise<void> {
+    const task = this.state.detail();
+    if (
+      !task ||
+      this.note().trim().length < 10 ||
+      !(await this.state.confirm(
+        '¿Dejar la habitación lista?',
+        'Confirmá la limpieza y revisión de la habitación vacía. El servidor verificará ocupación, bloqueos y otros trabajos pendientes.',
+      ))
+    )
+      return;
+    if (
+      await this.state.write(
+        () => this.state.api.releaseRoom(task, this.note().trim()),
+        'Habitación lista y disponible.',
+      )
+    ) {
+      this.released.set(true);
       this.note.set('');
-      this.message.set('Incidencia de prueba registrada.');
-    } else {
-      this.message.set('Describe la incidencia con al menos 5 caracteres y revisa la conexión.');
+      await this.load();
     }
   }
 }
