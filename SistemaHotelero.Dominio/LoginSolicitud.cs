@@ -4,7 +4,7 @@ namespace SistemaHotelero.Dominio;
 
 public sealed class LoginSolicitud
 
-{
+{//l
 
     [Required]
 
