@@ -6,7 +6,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { AuthCarousel } from '../shared/auth-carousel/auth-carousel';
 
 /**
- * Valida el acceso real y permite entrar a la vista pública o al panel de
+ * Valida el acceso real y permite entrar a la vista pÃºblica o al panel de
  * prueba. Usa el enrutador para conservar el recorrido de reserva.
  */
 @Component({
@@ -32,7 +32,7 @@ export class Login {
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
-  /** Valida el formulario, inicia sesión en la API y recupera la operación pendiente. */
+  /** Valida el formulario, inicia sesiÃ³n en la API y recupera la operaciÃ³n pendiente. */
   async submit() {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.loading()) {
@@ -44,11 +44,13 @@ export class Login {
       const values = this.form.getRawValue();
       await this.auth.login(values.email.trim(), values.password);
       const destination = this.route.snapshot.queryParamMap.get('returnUrl');
+      // El personal siempre vuelve a su área, aunque el acceso se iniciara desde una reserva pública.
       await this.router.navigateByUrl(
-        destination?.startsWith('/visitar/') ||
-          (this.auth.staff() && destination?.startsWith('/explorar/'))
-          ? destination
-          : this.auth.home(),
+        this.auth.staff()
+          ? this.auth.home()
+          : destination?.startsWith('/visitar/')
+            ? destination
+            : this.auth.home(),
       );
     } catch (error) {
       this.message.set(apiFailure(error).message);
@@ -58,7 +60,7 @@ export class Login {
     }
   }
 
-  /** Abre la portada para continuar como invitado cuando no hay una operación pendiente. */
+  /** Abre la portada para continuar como invitado cuando no hay una operaciÃ³n pendiente. */
   async explore() {
     if (!this.loading()) {
       await this.router.navigateByUrl('/visitar');

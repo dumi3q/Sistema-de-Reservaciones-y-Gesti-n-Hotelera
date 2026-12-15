@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 
 import { AuthSessionService } from './auth-session.service';
 
-/** Impide entrar en datos personales sin recuperar una sesión válida del servidor. */
+/** Impide entrar en datos personales sin recuperar una sesiÃ³n vÃ¡lida del servidor. */
 export const sessionGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthSessionService),
     router = inject(Router);
@@ -25,7 +25,7 @@ export const staffGuard: CanActivateFn = async (_route, state) => {
   return auth.staff() || router.createUrlTree(['/acceso-denegado']);
 };
 
-/** Adapta la navegación administrativa a los permisos que también exige la API. */
+/** Adapta la navegaciÃ³n administrativa a los permisos que tambiÃ©n exige la API. */
 export const permissionGuard: CanActivateFn = async (route, state) => {
   const auth = inject(AuthSessionService),
     router = inject(Router);
@@ -38,4 +38,12 @@ export const permissionGuard: CanActivateFn = async (route, state) => {
       permissions?.every((permission) => auth.can(permission)) !== false) ||
     router.createUrlTree(['/acceso-denegado'])
   );
+};
+
+/** Recupera la sesión antes de abrir la zona pública y devuelve al personal a su trabajo. */
+export const guestAreaGuard: CanActivateFn = async () => {
+  const auth = inject(AuthSessionService);
+  const router = inject(Router);
+  await auth.restore();
+  return auth.staff() ? router.parseUrl(auth.home()) : true;
 };

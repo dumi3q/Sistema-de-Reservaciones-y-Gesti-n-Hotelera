@@ -1,7 +1,7 @@
-import { permissionGuard, sessionGuard, staffGuard } from './core/auth/auth.guards';
+import { guestAreaGuard, permissionGuard, sessionGuard, staffGuard } from './core/auth/auth.guards';
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-// Separa la navegación del huésped de la del personal y carga cada pantalla al abrirla.
+// Separa la navegaciÃ³n del huÃ©sped de la del personal y carga cada pantalla al abrirla.
 const routes: Routes = [
   { path: 'verificar-correo', redirectTo: 'login', pathMatch: 'full' },
   { path: 'recuperar-acceso', redirectTo: 'login', pathMatch: 'full' },
@@ -12,6 +12,7 @@ const routes: Routes = [
   },
   {
     path: 'visitar',
+    canActivateChild: [guestAreaGuard],
     loadComponent: () => import('./layout/layout').then((module) => module.Layout),
     children: [
       {
@@ -87,7 +88,7 @@ const routes: Routes = [
     ],
   },
   {
-    // Rutas del personal, autorizadas también en cada endpoint del servidor.
+    // Rutas del personal, autorizadas tambiÃ©n en cada endpoint del servidor.
     path: 'explorar',
     canActivate: [staffGuard],
     loadComponent: () => import('./layout/layout').then((module) => module.Layout),
@@ -275,7 +276,7 @@ const routes: Routes = [
 ];
 
 /**
- * Relaciona las direcciones de la web con sus componentes. Organiza las rutas públicas y las
+ * Relaciona las direcciones de la web con sus componentes. Organiza las rutas pÃºblicas y las
  * del personal bajo Layout.
  */
 @NgModule({
